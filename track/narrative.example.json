@@ -1,0 +1,17 @@
+{
+ "schema": 3,
+ "title": "Track",
+ "headline": "",
+ "changed": [],
+ "groupLabels": {"quick": "A quick yes", "choice": "A choice to make", "only-you": "Only you can do these"},
+ "kindWords": {"live": "went live", "ruling": "you decided", "rule": "house rule", "incident": "went wrong", "milestone": "a step forward", "mission": "finished"},
+ "queue": [],
+ "almost": [],
+ "progressTicked": null,
+ "timelineShort": {},
+ "timelinePlain": {},
+ "timelineBig": [],
+ "timelineQuotes": {},
+ "live": [],
+ "leftovers": []
+}

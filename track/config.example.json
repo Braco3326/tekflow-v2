@@ -1,0 +1,9 @@
+{
+ "_note": "track.config.json, written at the first [track] from at most 3 answers. progress.source: manual (done/total here) | ledger-rows | git-tags | checklist:<file relative to the project root> (ticked '- [x]' boxes). releases.source: auto (LEDGER.md, else git tags) | ledger | git-tags | file:<path>. waiting.source: auto | control (Tekflow owner-questions) | none (only the lines the Master writes in narrative.json).",
+ "version": 1,
+ "progress": {"label": "features shipped", "source": "checklist:docs/ROADMAP.md", "done": null, "total": null},
+ "releases": {"source": "auto"},
+ "waiting": {"source": "auto"},
+ "staleDays": 5,
+ "start": null
+}

@@ -1,0 +1,4 @@
+{
+  "_note": "The work waiting for the owner's check, in play order. Written by the area's owner or the Master. Fields: id (lowercase-dashes), label, why (one line shown to the owner), look (what to open or try: a path relative to the project root or a local URL).",
+  "items": []
+}

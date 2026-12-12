@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Check station</title>
+<style>
+:root{color-scheme:light;--bg:#efeae0;--ink:#2a2a35;--soft:#625f68;--hair:#d8d1c3;--plum:#6a4c93;--ok:#3d6b4f;--warn:#9a4b2f}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#191b21;--ink:#e8e3d8;--soft:#a3a0a9;--hair:#30333c;--plum:#e3b062;--ok:#8fc5a0;--warn:#e59a7f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+.w{max-width:1100px;margin:0 auto;padding:40px 28px;display:grid;grid-template-columns:280px 1fr;gap:40px}
+h1{font-weight:500;font-size:2rem;letter-spacing:-.02em;margin:0 0 4px;grid-column:1/-1}
+.sub{color:var(--soft);grid-column:1/-1;margin:0 0 8px}
+ul{list-style:none;margin:0;padding:0}li button{all:unset;cursor:pointer;display:flex;justify-content:space-between;gap:8px;width:100%;padding:10px 0;border-bottom:1px solid var(--hair)}
+li button[aria-current="true"]{color:var(--plum);font-weight:600}li .st{color:var(--soft);font-size:.85rem}
+:focus-visible{outline:2px solid var(--plum);outline-offset:3px;border-radius:3px}
+.stage{border-top:1px solid var(--hair);padding:14px 0}.stage h3{margin:0 0 8px;font-weight:500}
+.ch{display:flex;gap:8px;flex-wrap:wrap}.ch label{border:1px solid var(--hair);border-radius:999px;padding:6px 14px;cursor:pointer}
+.ch input{position:absolute;opacity:0}.ch input:checked+span{color:var(--plum);font-weight:600}
+textarea{width:100%;min-height:64px;margin-top:8px;font:inherit;background:transparent;color:inherit;border:1px solid var(--hair);border-radius:6px;padding:8px}
+.save{margin-top:16px;font:inherit;background:var(--ink);color:var(--bg);border:0;border-radius:999px;padding:10px 22px;cursor:pointer}
+.msg{color:var(--soft);margin-top:10px}.why{color:var(--soft)}.look{font-family:ui-monospace,monospace;font-size:.9rem;overflow-wrap:anywhere}
+@media (max-width:760px){.w{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main class="w" id="app"><h1>Check station</h1><p class="sub">Loading…</p></main>
+<script>
+(function(){
+"use strict";
+var app=document.getElementById("app"),S=null,cur=null;
+function h(t,a){var e=document.createElement(t);if(a)for(var k in a){if(k==="text")e.textContent=a[k];else if(a[k]!=null)e.setAttribute(k,a[k]);}for(var i=2;i<arguments.length;i++){var c=arguments[i];if(c!=null)e.appendChild(typeof c==="string"?document.createTextNode(c):c);}return e;}
+function last(id){return (S.verdicts||[]).filter(function(v){return v.id===id;})[0];}
+function state(id){var v=last(id);if(!v)return "not checked";var vals=Object.keys(v.stages||{}).map(function(k){return v.stages[k].verdict;});if(vals.indexOf("change")>=0)return "to change";if(S.config.stages.every(function(s){return v.stages[s]&&v.stages[s].verdict==="ok";}))return "validated";return "partly checked";}
+function load(){fetch("/api/state",{cache:"no-store"}).then(function(r){return r.json();}).then(function(d){S=d;draw();}).catch(function(){app.querySelector(".sub").textContent="The station could not read its files. Is server.mjs running?";});}
+function draw(){
+  app.textContent="";
+  app.appendChild(h("h1",{text:S.config.title||"Check station"}));
+  var items=S.items||[];
+  app.appendChild(h("p",{class:"sub",text:items.length?items.length+" item"+(items.length>1?"s":"")+" to look at. Choose one, then judge each stage.":"Nothing waits for your check."}));
+  var list=h("ul",{});
+  items.forEach(function(it){var b=h("button",{type:"button","aria-current":cur===it.id?"true":"false"},h("span",{text:it.label||it.id}),h("span",{class:"st",text:state(it.id)}));b.onclick=function(){cur=it.id;draw();};list.appendChild(h("li",{},b));});
+  app.appendChild(h("nav",{"aria-label":"Items"},list));
+  var it=items.filter(function(x){return x.id===cur;})[0],pane=h("section",{});
+  if(it){
+    var prev=last(it.id)||{stages:{}};
+    pane.appendChild(h("h2",{text:it.label||it.id}));
+    if(it.why)pane.appendChild(h("p",{class:"why",text:it.why}));
+    if(it.look)pane.appendChild(h("p",{class:"look",text:"Look at: "+it.look}));
+    var form=h("form",{});
+    S.config.stages.forEach(function(st,i){
+      var box=h("div",{class:"stage"},h("h3",{text:st})),ch=h("div",{class:"ch",role:"radiogroup","aria-label":st});
+      [["ok","OK"],["change","Change"],["unsure","Not sure"]].forEach(function(o){var inp=h("input",{type:"radio",name:"s"+i,value:o[0]});if((prev.stages[st]||{}).verdict===o[0])inp.checked=true;ch.appendChild(h("label",{},inp,h("span",{text:o[1]})));});
+      box.appendChild(ch);var ta=h("textarea",{name:"n"+i,placeholder:"What must change (your words)"});ta.value=(prev.stages[st]||{}).note||"";box.appendChild(ta);form.appendChild(box);
+    });
+    var gen=h("textarea",{name:"general",placeholder:"General note (optional)"});form.appendChild(gen);
+    var msg=h("p",{class:"msg","aria-live":"polite"});
+    form.appendChild(h("button",{class:"save",type:"submit",text:"Save"}));form.appendChild(msg);
+    form.onsubmit=function(e){e.preventDefault();var stages={};S.config.stages.forEach(function(st,i){var c=form.querySelector("input[name=s"+i+"]:checked");if(c)stages[st]={verdict:c.value,note:form.querySelector("[name=n"+i+"]").value.trim()};});
+      fetch("/api/verdict",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:it.id,label:it.label,stages:stages,note:gen.value.trim()})}).then(function(r){return r.json();}).then(function(d){if(d.error){msg.textContent=d.error;return;}msg.textContent="Saved.";load();});};
+    pane.appendChild(form);
+  }else if(items.length)pane.appendChild(h("p",{class:"why",text:"Choose an item on the left."}));
+  app.appendChild(pane);
+}
+load();
+})();
+</script>
+</body>
+</html>

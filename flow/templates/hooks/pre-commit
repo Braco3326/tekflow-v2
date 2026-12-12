@@ -1,0 +1,22 @@
+#!/bin/sh
+# Tekflow commit check (opt-in). Refuses a commit when a line it ADDS holds a machine path:
+# a drive-letter path, a Windows user folder, a Linux home folder, or the current user's name as a path part.
+# (The patterns below are built from pieces so this file passes its own check.) Only added lines of the staged diff are read; binary files are skipped.
+# Never bypass with --no-verify: if it refuses a commit wrongly, stop and tell the Master.
+user_name=$(printf '%s' "${USERNAME:-${USER:-}}" | tr 'A-Z' 'a-z')
+git diff --cached -U0 --no-color --no-ext-diff --diff-filter=ACMR | awk -v uname="$user_name" -v bs='\\' '
+/^\+\+\+ / { f = substr($0, 5); sub(/^b\//, "", f); next }
+/^--- / { next }
+/^@@ / { s = $0; sub(/^@@ -[0-9,]+ \+/, "", s); sub(/[, ].*$/, "", s); n = s + 0; next }
+/^\+/ {
+  line = substr($0, 2); low = tolower(line); hit = ""
+  if (match(low, /(^|[^a-z0-9_])[a-z]:(\\|\/)/)) hit = "drive path"
+  else if (index(low, "/c/" "users/") || index(low, bs "users" bs)) hit = "user folder"
+  else if (match(low, /(^|[^a-z0-9_.])\/home\/[a-z0-9._-]+\//)) hit = "home folder"
+  else if (uname != "" && match(low, "(\\\\|/)" uname "(\\\\|/|$|[^a-z0-9_])")) hit = "user name"
+  if (hit != "") { t = line; if (length(t) > 160) t = substr(t, 1, 160) "..."; printf("  %s:%d  [%s]  %s\n", f, n, hit, t); bad++ }
+  n++; next
+}
+END { if (bad > 0) { printf("\npre-commit: refused, %d added line(s) hold a machine path (list above).\n", bad)
+  print "Fix: use a path relative to the repository, or read the folder from an environment variable."
+  print "Do not use --no-verify. If this refusal is wrong, stop and tell the Master."; exit 1 } }' >&2
