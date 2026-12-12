@@ -1,8 +1,10 @@
 """[track] for any project: a calm progress page fed by files, git and the owner's own words.
 
-Usage (from the project root, or pass --project):
-  py -3 <skill>/track/track.py init    [--project P] [--answers '{"progress":{...},"releases":{...},"waiting":{...}}']
-  py -3 <skill>/track/track.py refresh [--project P] [--usage '[{"label":"of this 5-hour window","value":28}]']
+Usage (from the project root, or pass --project). Python: python3 (Windows: py -3).
+  python3 <skill>/track/track.py init    [--project P] [--answers-file answers.json]
+  python3 <skill>/track/track.py refresh [--project P] [--usage-file usage.json]
+  answers.json: {"progress":{...},"releases":{...},"waiting":{...}}   usage.json: [{"label":"of this 5-hour window","value":28}]
+  (--answers '<json>' and --usage '<json>' also work, but quoting JSON breaks in PowerShell and cmd: prefer the files.)
 
 init   : first run. Creates <control>/track/ (control = Tekflow's folder, else _tekflow/), its private/ folder
          (git-ignored), track.config.json, narrative.json, the page, then backfills TIMELINE.md from git, dated
@@ -22,7 +24,6 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SKILL = HERE.parent
 DATE_RE = re.compile(r"(\d{4}-\d\d-\d\d)")
 KIND_EMOJI = {"live": "🚀", "mission": "🏁", "ruling": "⚖️", "rule": "📏", "incident": "⚠️", "milestone": "🧭"}
 DEFAULT_CONFIG = {
@@ -38,8 +39,14 @@ SECRET_RE = re.compile(
     r"-----BEGIN|eyJ[A-Za-z0-9_-]{15,}\.|\b(password|passwd|pwd|token|secret|api[_-]?key)\b\s*[:=]\s*\S+|[A-Za-z0-9+/_=-]{40,})",
     re.I,
 )
-SKIP_PREFIX = ("<command-name>", "<command-message>", "<local-command", "<task-notification>", "Caveat:", "[Request interrupted",
-               "This session is being continued", "Base directory for this skill", "<cross-session-message", "<bash-", "<user-memory")
+# Lines that are not the owner typing: relayed messages from other sessions, agents, scheduled tasks, notifications,
+# command wrappers, skill loads, compaction summaries. The same list is used by the Master's sweep (sweep.mjs).
+AUTOMATED_RE = re.compile(
+    r"^\s*(<(cross-session-message|task-notification|agent-message|scheduled-task|command-name|command-message|command-args|"
+    r"local-command|bash-|user-memory|system-reminder|tool_result|function_results)|Caveat:|\[Request interrupted|"
+    r"This session is being continued|Base directory for this skill|\[Image)|This came from another Claude session",
+    re.I,
+)
 
 
 # ---------------------------------------------------------------- helpers
@@ -94,9 +101,61 @@ def transcript_dir(project, home=None):
     return base / "projects" / re.sub(r"[^A-Za-z0-9]", "-", p)
 
 
+def transcript_dirs(project, home=None):
+    """Every transcript folder of this project. Claude Code shortens very long folder names (keeps the start, adds a
+    hash), and sessions started in a subfolder get their own folder: both are found here. A folder found by prefix only
+    counts when its transcripts say they ran in this project (their « cwd »), so a sibling project is never read."""
+    exact = transcript_dir(project, home)
+    base, enc = exact.parent, exact.name
+    proj = str(project) if re.match(r"^[A-Za-z]:[\\/]", str(project)) or str(project).startswith("/") else str(Path(project).resolve())
+    out = [exact] if exact.is_dir() else []
+    if not base.is_dir():
+        return out
+    for d in sorted(base.iterdir()):
+        if not d.is_dir() or d == exact:
+            continue
+        long_cut = len(enc) > 200 and d.name.startswith(enc[:200])
+        sub = d.name.startswith(enc + "-")
+        if not (long_cut or sub):
+            continue
+        cwd = _first_cwd(d)
+        if cwd is None:
+            if long_cut:
+                out.append(d)
+            continue
+        if _inside(cwd, proj):
+            out.append(d)
+    return out
+
+
+def _first_cwd(folder):
+    for f in sorted(folder.glob("*.jsonl"))[:3]:
+        try:
+            with f.open(encoding="utf-8", errors="replace") as fh:
+                for i, line in enumerate(fh):
+                    if i > 50:
+                        break
+                    try:
+                        cwd = json.loads(line).get("cwd")
+                    except Exception:
+                        continue
+                    if cwd:
+                        return cwd
+        except Exception:
+            continue
+    return None
+
+
+def _inside(child, parent):
+    norm = lambda p: os.path.normcase(os.path.normpath(str(p).replace("\\", "/"))).rstrip("\\/")
+    c, p = norm(child), norm(parent)
+    return c == p or c.startswith(p + os.sep) or c.startswith(p + "/")
+
+
 def find_control(root):
     root = Path(root)
     cfg = read_json(root / "tekflow.config.json", {})
+    cfg = cfg if isinstance(cfg, dict) else {}
     if cfg.get("controlDir") and (root / cfg["controlDir"]).is_dir():
         return root / cfg["controlDir"]
     if (root / "_tekflow").is_dir():
@@ -105,6 +164,10 @@ def find_control(root):
 
 
 def track_dir(root):
+    """<control>/track, unless tekflow.config.json names « trackDir » (Tekflow installed after [track]: the data stays where it was)."""
+    cfg = read_json(Path(root) / "tekflow.config.json", {})
+    if isinstance(cfg, dict) and cfg.get("trackDir") and not Path(cfg["trackDir"]).is_absolute() and ".." not in Path(cfg["trackDir"]).parts:
+        return Path(root) / cfg["trackDir"]
     c = find_control(root)
     return (c or Path(root) / "_tekflow") / "track"
 
@@ -137,11 +200,11 @@ def extract_quotes(paths, skip_ids=()):
                     o = json.loads(line)
                 except Exception:
                     continue
-                if not isinstance(o, dict) or o.get("type") != "user" or o.get("isMeta") or o.get("isSidechain") or o.get("isCompactSummary"):
+                if not isinstance(o, dict) or o.get("type") != "user" or o.get("isMeta") or o.get("isSidechain") or o.get("isCompactSummary") or o.get("toolUseResult") is not None:
                     continue
                 for t in _texts((o.get("message") or {}).get("content")):
                     t = re.sub(r"<system-reminder>[\s\S]*?</system-reminder>", "", t or "").strip()
-                    if not t or len(t) > 2000 or t.startswith(SKIP_PREFIX) or SECRET_RE.search(t):
+                    if not t or len(t) > 2000 or AUTOMATED_RE.search(t) or SECRET_RE.search(t):
                         continue
                     out.append({"date": str(o.get("timestamp", ""))[:10], "at": str(o.get("timestamp", ""))[:19], "text": t, "session": f.stem})
     return sorted([q for q in out if DATE_RE.match(q["date"])], key=lambda q: q["at"])
@@ -359,7 +422,9 @@ def timeline_keys(path):
 
 
 def append_events(td, events, narrative):
-    """Append events not already in TIMELINE.md (by date|what), in date order, and record their labels and quotes."""
+    """Append events not already in TIMELINE.md (by date|what), in date order, and record their labels.
+    Quotes found in the owner's rulings are NOT put in narrative.json (which feeds the page): they go to
+    private/quote-candidates.json, and only the Master copies one into « timelineQuotes » on purpose."""
     path = td / "TIMELINE.md"
     have = timeline_keys(path)
     new = []
@@ -370,14 +435,19 @@ def append_events(td, events, narrative):
         have.add(k)
         new.append(e)
         narrative.setdefault("timelineShort", {})[k] = e["label"]
-        if e.get("quote"):
-            narrative.setdefault("timelineQuotes", {})[k] = {"quote": e["quote"], "source": e["source"]}
     if new:
         text = path.read_text(encoding="utf-8") if path.exists() else TIMELINE_HEAD
         if not text.endswith("\n"):
             text += "\n"
         text += "".join(f"- {e['date']} · {KIND_EMOJI[e['kind']]} · {e['what']} · {e['source']}\n" for e in new)
         path.write_text(text, encoding="utf-8")
+    cands = [{"key": f"{e['date']}|{e['what']}", "quote": e["quote"], "source": e["source"]} for e in new if e.get("quote")]
+    if cands:
+        cp = td / "private" / "quote-candidates.json"
+        old = read_json(cp, [])
+        old = old if isinstance(old, list) else []
+        have_q = {(c.get("key"), c.get("quote")) for c in old if isinstance(c, dict)}
+        write_json(cp, old + [c for c in cands if (c["key"], c["quote"]) not in have_q])
     return new
 
 
@@ -388,11 +458,14 @@ def _gitignore(root, td):
     (priv / ".gitignore").write_text("*\n", encoding="utf-8")
     if not is_git(root):
         return False
-    line = (td / "private").relative_to(root).as_posix() + "/"
+    rel = td.relative_to(root).as_posix()
+    lines = [f"{rel}/private/", f"{rel}/page/data.json", f"{rel}/page/track.html", f"{rel}/narrative.json"]
     gi = Path(root) / ".gitignore"
     old = gi.read_text(encoding="utf-8") if gi.exists() else ""
-    if line not in old.splitlines():
-        gi.write_text(old + ("" if not old or old.endswith("\n") else "\n") + f"# [track] private data (snapshots, quotes, usage)\n{line}\n", encoding="utf-8")
+    missing = [l for l in lines if l not in old.splitlines()]
+    if missing:
+        head = "# [track] private data and built pages (snapshots, quotes, usage, figures, the Master's words)\n"
+        gi.write_text(old + ("" if not old or old.endswith("\n") else "\n") + head + "".join(l + "\n" for l in missing), encoding="utf-8")
     return True
 
 
@@ -422,12 +495,12 @@ def init(root, answers=None):
     if not narr_path.exists():
         write_json(narr_path, read_json(HERE / "narrative.example.json", {}))
     _copy_page(td)
-    if not (root / "tekflow.config.json").exists():
-        version = (SKILL / "VERSION").read_text(encoding="utf-8").strip() if (SKILL / "VERSION").exists() else None
-        write_json(root / "tekflow.config.json", {"tool": "tekflow", "version": version, "controlDir": td.parent.relative_to(root).as_posix(), "installed": ["track"], "installedOn": now().strftime("%Y-%m-%d")})
+    # [track] keeps its own settings in track.config.json; it never writes tekflow.config.json (that file means
+    # « the Tekflow system is installed », and only the scaffolder writes it).
     # backfill, once: git, control files, changelog, transcripts
     tdir = transcript_dir(root)
-    files = sorted(tdir.glob("*.jsonl")) if tdir.is_dir() else []
+    tdirs = transcript_dirs(root)
+    files = sorted(f for d in tdirs for f in d.glob("*.jsonl"))
     quotes = extract_quotes(files, skip_ids=private_ids(control))
     write_json(td / "private" / "quotes.json", quotes)
     events = git_backfill(root) + control_events(control) + changelog_events(root)
@@ -440,7 +513,9 @@ def init(root, answers=None):
         (td / "TIMELINE.md").write_text(TIMELINE_HEAD, encoding="utf-8")
     write_json(narr_path, narrative)
     out = refresh(root, quiet=True)
-    out.update({"trackDir": str(td), "backfilled": len(added), "quotes": len(quotes), "transcriptDir": str(tdir), "transcripts": len(files), "gitignoreUpdated": ignored})
+    out.update({"trackDir": str(td), "backfilled": len(added), "quotes": len(quotes), "transcriptDir": str(tdir), "transcriptDirs": [str(d) for d in tdirs], "transcripts": len(files), "gitignoreUpdated": ignored})
+    if not tdirs:
+        out["transcriptNote"] = f"no transcript folder found for this project (looked for {tdir.name} under {tdir.parent}); the timeline uses git and files only"
     return out
 
 
@@ -492,13 +567,20 @@ def main(argv):
     if not argv or argv[0] not in ("init", "refresh"):
         print(__doc__)
         return 1
-    opt = lambda k: argv[argv.index(k) + 1] if k in argv else None
+    opt = lambda k: argv[argv.index(k) + 1] if k in argv and argv.index(k) + 1 < len(argv) else None
+
+    def json_opt(name):
+        f, raw = opt(f"--{name}-file"), opt(f"--{name}")
+        if f:
+            return json.loads(Path(f).read_text(encoding="utf-8-sig"))
+        return json.loads(raw) if raw else None
+
     root = Path(opt("--project") or ".")
     if argv[0] == "init":
-        out = init(root, json.loads(opt("--answers")) if opt("--answers") else None)
+        out = init(root, json_opt("answers"))
         print(json.dumps(out, ensure_ascii=False, indent=1))
     else:
-        out = refresh(root, usage=opt("--usage"))
+        out = refresh(root, usage=json_opt("usage"))
     return 1 if out.get("missingLabels") else 0
 
 

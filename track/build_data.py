@@ -1,6 +1,6 @@
 """[track]: build page/data.json and the self-contained page/track.html for one project's track folder.
 
-Usage:  py -3 build_data.py <track folder>     (track.py refresh calls it for you)
+Usage:  python3 build_data.py <track folder>     (Windows: py -3)     (track.py refresh calls it for you)
 Reads private/snapshots (latest + previous for arrows), narrative.json, TIMELINE.md, track.config.json.
 page/index.html holds no data and fetches ./data.json (for an artifact or a local server);
 page/track.html is the same page with the data written inside, so it opens straight from disk.

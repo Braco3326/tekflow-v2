@@ -6,6 +6,8 @@
 //   --full     ignore saved transcript offsets (read whole logs; slow)
 //   --session  only that session key (see sessions.json)
 // Writes last-sweep.md and .sweep-state.json next to this script (git-ignored). Changes nothing else.
+// Safety: private sessions are never read; messages relayed from other sessions, agents, scheduled tasks and
+// notifications are left out (they are not the owner); any line that looks like a secret is hidden.
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
@@ -14,7 +16,13 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const cfg = JSON.parse(fs.readFileSync(path.join(HERE, 'sessions.json'), 'utf8'));
+let cfg;
+try { cfg = JSON.parse(fs.readFileSync(path.join(HERE, 'sessions.json'), 'utf8')); } catch (e) { console.error(`sweep: cannot read sessions.json next to this script (${e.message}). Fix or restore that file, then run again.`); process.exit(1); }
+if (!cfg || typeof cfg !== 'object') cfg = {};
+const SESSIONS = Array.isArray(cfg.sessions) ? cfg.sessions : [];
+const SECRET_RE = /(sk-[A-Za-z0-9_-]{16,}|sk_(live|test)_[A-Za-z0-9]{10,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|AKIA[0-9A-Z]{16}|xox[abposr]-|-----BEGIN|eyJ[A-Za-z0-9_-]{15,}\.|\b(password|passwd|pwd|token|secret|api[_-]?key)\b\s*[:=]\s*\S+|[A-Za-z0-9+/_=-]{40,})/i;
+const AUTOMATED_RE = /^\s*(<(cross-session-message|task-notification|agent-message|scheduled-task|command-name|command-message|command-args|local-command|bash-|user-memory|system-reminder|tool_result|function_results)|Caveat:|\[Request interrupted|This session is being continued|Base directory for this skill|\[Image)|This came from another Claude session/i;
+const mask = t => String(t).split('\n').map(l => (SECRET_RE.test(l) ? '[line hidden: looks like a secret]' : l)).join('\n');
 const ROOT = path.resolve(HERE, cfg.projectRoot ?? '..'); // paths in sessions.json are relative to the project root
 const abs = p => path.resolve(ROOT, p);
 for (const r of cfg.repos ?? []) r.path = abs(r.path);
@@ -22,9 +30,12 @@ for (const w of cfg.watch ?? []) w.repo = abs(w.repo);
 if (cfg.ledger) cfg.ledger = path.resolve(HERE, cfg.ledger);
 // this project's transcript folder: Claude Code names it after the project path, every non-alphanumeric character -> '-'
 if (!cfg.transcriptDir) cfg.transcriptDir = path.join(process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude'), 'projects', ROOT.replace(/[^A-Za-z0-9]/g, '-'));
-const PRIVATE = new Set(cfg.privateSessions ?? []);
+const PRIVATE = new Set(Array.isArray(cfg.privateSessions) ? cfg.privateSessions : []);
 const statePath = path.join(HERE, '.sweep-state.json');
-const state = fs.existsSync(statePath) ? JSON.parse(fs.readFileSync(statePath, 'utf8')) : { offsets: {} };
+let state = { offsets: {} };
+try { if (fs.existsSync(statePath)) state = JSON.parse(fs.readFileSync(statePath, 'utf8')); } catch { console.error('sweep: .sweep-state.json was unreadable; starting from a fresh state (offsets reset).'); }
+if (!state || typeof state !== 'object') state = {};
+if (!state.offsets || typeof state.offsets !== 'object') state.offsets = {};
 const args = process.argv.slice(2);
 const FETCH = args.includes('--fetch');
 const FULL = args.includes('--full');
@@ -120,34 +131,37 @@ if (cfg.ledger && fs.existsSync(cfg.ledger)) {
 
 // ---------- sessions ----------
 async function scan(file, from) {
-  const owner = []; let lastAssistant = ''; let lastTs = '';
+  const owner = []; let lastAssistant = ''; let lastTs = ''; let skipped = 0;
   const size = fs.statSync(file).size;
   const start = FULL ? 0 : Math.min(from ?? 0, size);
   const rl = readline.createInterface({ input: fs.createReadStream(file, { start }), crlfDelay: Infinity });
   for await (const line of rl) {
     let o; try { o = JSON.parse(line); } catch { continue; }
-    if (o.isSidechain || o.isMeta) continue;
+    if (!o || typeof o !== 'object' || o.isSidechain || o.isMeta || o.isCompactSummary) continue;
     if (o.timestamp) lastTs = o.timestamp;
     const c = o.message?.content;
     if (o.type === 'user') {
-      const texts = typeof c === 'string' ? [c] : Array.isArray(c) ? c.filter(p => p.type === 'text').map(p => p.text) : [];
+      if (Array.isArray(c) && c.some(p => p?.type === 'tool_result')) continue;
+      const texts = typeof c === 'string' ? [c] : Array.isArray(c) ? c.filter(p => p?.type === 'text').map(p => p.text) : [];
       for (let t of texts) {
         t = (t || '').replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim();
-        if (!t || /^(Base directory for this skill|<task-notification>|<local-command|Caveat:|\[Image|This session is being continued)/.test(t)) continue;
-        owner.push(`${o.timestamp?.slice(0, 16)} ${t.length > 600 ? t.slice(0, 600) + ' […]' : t}`);
+        if (!t) continue;
+        if (AUTOMATED_RE.test(t)) { skipped++; continue; }
+        t = mask(t);
+        owner.push(`${String(o.timestamp ?? '').slice(0, 16)} ${t.length > 600 ? t.slice(0, 600) + ' […]' : t}`);
       }
     } else if (o.type === 'assistant' && Array.isArray(c)) {
-      const t = c.filter(p => p.type === 'text').map(p => p.text).join('\n').trim();
-      if (t.length > 120) lastAssistant = t;
+      const t = c.filter(p => p?.type === 'text').map(p => p.text).join('\n').trim();
+      if (t.length > 120) lastAssistant = mask(t);
     }
   }
-  return { owner, lastAssistant, lastTs, size };
+  return { owner, lastAssistant, lastTs, size, skipped };
 }
 
 log('## Sessions: new owner messages since last sweep');
 const noId = [];
 log('');
-for (const s of cfg.sessions) {
+for (const s of SESSIONS) {
   if (only && s.key !== only) continue;
   if (PRIVATE.has(s.key) || PRIVATE.has(s.ccdId) || PRIVATE.has(s.transcript)) continue; // private list: never read
   if (!cfg.transcriptDir || !s.transcript) { noId.push(s.title); continue; }
@@ -161,6 +175,7 @@ for (const s of cfg.sessions) {
   log('');
   if (r.owner.length) { log('Owner messages:'); for (const f of r.owner) log(`- ${f.replace(/\n+/g, ' / ')}`); log(''); }
   else log('No new owner messages.\n');
+  if (r.skipped) log(`(${r.skipped} relayed or automated message${r.skipped > 1 ? 's' : ''} left out: other sessions, agents, scheduled tasks, notifications.)\n`);
   if (r.lastAssistant) log(`Last session report (first 1500 chars):\n\n> ${r.lastAssistant.slice(0, 1500).replace(/\n/g, '\n> ')}\n`);
 }
 

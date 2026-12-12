@@ -1,12 +1,13 @@
 # From scan to proposal
 
 ## 1. Read the scan
-`scan-project.mjs` gives `signals` (facts found) and `proposed` (archetypes with evidence). Treat `proposed` as a first draft:
+`scan-project.mjs` gives facts (`counts`, `frameworks`, `backend`, `auth`, `payments`, `deploy`, `tests`, `repos`, `claudeSetup`, `riskyFileNames`, `controlSystem`, `firstUse`) and `proposed` (archetypes with evidence; `required: true` on Security once a git remote exists). Treat `proposed` as a first draft:
 - **Drop** a proposed session if the evidence is thin, for example a single test image, which does not make an Assets session.
 - **Merge** two thin areas into one session. For example, a small site and a small app can share one Builder. Give that session two "owns" lines.
 - **Split** an area only when two people would naturally do the work, or when two parts deploy separately.
 - **Check the README and the docs:** the project's purpose often shows a role the files do not, such as content or a player.
 - **Keep the four fixed sessions** (Master, Technique Brain, Creative Brain, Lab).
+- **Security once a git remote exists.** Rule 5 needs a Security GO before every push. Propose a Security session; if the owner does not want one, set `"securityByMaster": true` in plan.json: the Master then runs the Security checklist itself before each push or deploy and says so (the scaffolder refuses a plan with a remote, no Security session and no `securityByMaster`).
 - **Suggest a model per session** from the scan's hint (strongest / balanced / fast) and say it is a trial the owner can revert.
 
 ## 2. Map paths to owners
@@ -29,7 +30,7 @@ Use plain words: no "orchestration", "archetype" or "scaffold". Write « helpers
 | … | … | <evidence from the scan> | … |
 
 ## Their helpers
-- 🏗️ Build-Up: implementer, test-writer, code-reviewer
+- 🏗️ <P>Builder: implementer, test-writer, code-reviewer
 - …
 
 ## The rules that protect you (the 6 most important)
@@ -52,6 +53,7 @@ Use plain words: no "orchestration", "archetype" or "scaffold". Write « helpers
 4. Who may release (push and deploy, always with your yes): <the Builder>?
 5. At most <2> helpers working at once (cost)?
 6. <project-specific: e.g. which branch is production?>
+7. House choices (each on by default; say « off » to drop one): no version number shown in the product; no co-author or model credit lines in commits; sessions mute audio and never play sound aloud.
 
 (Mark anything the scan only guessed, e.g. « I think there is a login system — right? ».)
 
@@ -77,9 +79,9 @@ Say yes to build it, or tell me what to change.
     { "key": "master", "archetype": "master", "name": "Master" },
     { "key": "brain", "archetype": "brain-technique", "name": "MyBrain" },
     { "key": "creative", "archetype": "brain-creative", "name": "CreativeBrain" },
-    { "key": "lab", "archetype": "lab", "name": "MyLab", "role": "Learning path" },
+    { "key": "lab", "archetype": "lab", "name": "MyLab", "role": "Lab" },
     {
-      "key": "builder", "archetype": "builder", "name": "Build-Up", "role": "App",
+      "key": "builder", "archetype": "builder", "name": "MyBuilder", "role": "App",
       "area": "the app in src/",
       "owns": ["src/** except src/db/", "LEDGER.md", "the deploy steps"],
       "notJob": ["database schema", "marketing"],
@@ -91,7 +93,9 @@ Say yes to build it, or tell me what to change.
   ],
   "ownership": [ { "prefix": "src/db/", "owner": "data" }, { "prefix": "src/", "owner": "builder" } ],
   "sharedFiles": ["package.json", "package-lock.json"],
-  "projectRules": ["Every price comes from the supplier sheet; unknown = no price shown."]
+  "projectRules": ["Every price comes from the supplier sheet; unknown = no price shown."],
+  "ownerChoices": { "noVersionInProduct": true, "noCreditLines": true, "quietAudio": true },
+  "securityByMaster": false
 }
 ```
 
@@ -101,6 +105,8 @@ How the fields are read:
 - `ownership` is matched by the first prefix that fits, so put the more specific prefixes first.
 - `transcriptDir` is optional: the sweep and [track] derive this project's transcript folder from its path (see `track/README.md`).
 - Project rules are numbered after the base rules (29, 30…).
+- `ownerChoices` (optional, each defaults to `true`): the three house rules asked in question 7. `false` keeps the rule number and writes « owner choice » in its place (rules 14, 19, 20), so numbers stay stable.
+- `securityByMaster` (optional): only when the project has a git remote and the owner wants no Security session; the Master runs the Security checklist itself.
 
 ## 5. Upgrade mode (an earlier Tekflow or another Master system)
 Map what exists before proposing anything:

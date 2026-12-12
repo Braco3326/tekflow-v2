@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import { addConnectorDenies, installPreCommit, installSkillsTriggering } from './optin.mjs';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'tf-opt-'));
@@ -81,4 +81,37 @@ test('the whole skill folder passes its own commit check (it can be committed in
   installPreCommit(r, { yes: true });
   git(r, 'add', '.claude');
   assert.equal(gitTry(r, 'commit', '-qm', 'add the skill'), true);
+});
+
+test('pre-commit: the user-name check is literal, needs a home-folder context and a real name', () => {
+  const r = tmp(); git(r, 'init', '-q'); git(r, 'config', 'user.email', 't@t'); git(r, 'config', 'user.name', 't');
+  installPreCommit(r, { yes: true });
+  const commit = (file, text, uname) => {
+    fs.writeFileSync(path.join(r, file), text); git(r, 'add', file);
+    try { execFileSync('git', ['-C', r, 'commit', '-qm', file], { stdio: 'ignore', env: { ...process.env, USERNAME: uname, USER: uname } }); return true; } catch { return false; }
+  };
+  assert.equal(commit('a.txt', 'see src/axb/file.js\n', 'a.b'), true); // "." is not a wildcard
+  assert.equal(commit('b.txt', 'see docs/t/x.md\n', 't'), true); // too short to be checked
+  assert.equal(commit('c.txt', 'see lib/someone/x.md\n', 'someone'), true); // not a home folder
+  assert.equal(commit('d.txt', `at ${['', 'Users', 'someone', 'proj'].join('/')}\n`, 'someone'), false); // a macOS home folder
+});
+
+test('pre-commit: core.hooksPath inside the repo is used; outside it is refused', () => {
+  const r = tmp(); git(r, 'init', '-q'); git(r, 'config', 'core.hooksPath', '.githooks');
+  const res = installPreCommit(r, { yes: true });
+  assert.ok(fs.existsSync(path.join(r, '.githooks', 'pre-commit')));
+  assert.match(res.message, /hooksPath/);
+  const r2 = tmp(); git(r2, 'init', '-q'); git(r2, 'config', 'core.hooksPath', tmp());
+  assert.throws(() => installPreCommit(r2, { yes: true }), /hooksPath/);
+});
+
+test('skills triggering: the hook command runs from any shell (no Git Bash needed)', () => {
+  const r = tmp(); const c = path.join(r, '_tekflow', 'hooks', 'skills-triggering');
+  fs.mkdirSync(c, { recursive: true });
+  for (const f of ['trigger.mjs', 'cards.json']) fs.copyFileSync(new URL(`../templates/hooks/skills-triggering/${f}`, import.meta.url), path.join(c, f));
+  installSkillsTriggering(r, '_tekflow', { yes: true });
+  const cmd = JSON.parse(fs.readFileSync(path.join(r, '.claude', 'settings.json'), 'utf8')).hooks.UserPromptSubmit[0].hooks[0].command;
+  assert.ok(!cmd.includes('$CLAUDE_PROJECT_DIR'));
+  const out = execSync(cmd, { cwd: tmp(), input: JSON.stringify({ session_id: 's1', prompt: 'there is a bug' }), env: { ...process.env, CLAUDE_PROJECT_DIR: r, TEKFLOW_ROLE: 'builder' }, encoding: 'utf8' });
+  assert.match(out, /systematic-debugging/);
 });

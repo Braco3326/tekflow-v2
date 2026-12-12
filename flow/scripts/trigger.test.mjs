@@ -27,3 +27,24 @@ test('the hook prints a suggestion for a known role and stays silent when OFF', 
   fs.writeFileSync(path.join(d, 'OFF'), '');
   assert.equal(run(), '');
 });
+
+function hookDir() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tf-trig-'));
+  const d = path.join(root, '_tekflow', 'hooks', 'skills-triggering'); fs.mkdirSync(d, { recursive: true });
+  for (const f of ['trigger.mjs', 'cards.json']) fs.copyFileSync(new URL(`../templates/hooks/skills-triggering/${f}`, import.meta.url), path.join(d, f));
+  return { root, d };
+}
+const fire = (d, id, prompt, env = {}) => { const e = { ...process.env, ...env }; delete e.TEKFLOW_ROLE; return execFileSync(process.execPath, [path.join(d, 'trigger.mjs')], { input: JSON.stringify({ session_id: id, prompt }), env: { ...e, ...env }, encoding: 'utf8' }); };
+
+test('without a session mapping it still suggests (default card)', () => {
+  const { d } = hookDir();
+  assert.match(fire(d, 'unknown-session', 'there is a bug in the form'), /systematic-debugging/);
+});
+
+test('private sessions from sessions.json are never touched', () => {
+  const { root, d } = hookDir();
+  fs.writeFileSync(path.join(root, '_tekflow', 'sessions.json'), JSON.stringify({ sessions: [{ key: 'me', ccdId: 'ccd-9', transcript: 'tr-9' }], privateSessions: ['me'] }));
+  assert.equal(fire(d, 'tr-9', 'there is a bug'), '');
+  assert.equal(fire(d, 'ccd-9', 'there is a bug'), '');
+  assert.match(fire(d, 'other', 'there is a bug'), /systematic-debugging/);
+});

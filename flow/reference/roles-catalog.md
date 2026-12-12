@@ -46,7 +46,7 @@ Always present: **Master, Technique Brain, Creative Brain, Lab.** The others are
 - **Agents:** `<p>-art-director` (directions and mock-ups), `<p>-copy-editor` (wording and tone, removes AI-sounding text), `<p>-ux-reviewer` (clarity, accessibility, mobile).
 - **Propose when:** always.
 
-## 🧪 Lab (`lab`), named `<P>Lab [Learning path]`
+## 🧪 Lab (`lab`), named `<P>Lab [Lab]`
 - **Job:** the training and skills lab. The owner brings a skill, tool, method or trend seen online. The Lab:
   1. reads it (its code, if it is a skill);
   2. checks the risks;
@@ -61,13 +61,13 @@ Always present: **Master, Technique Brain, Creative Brain, Lab.** The others are
   - changes project repositories;
   - publishes;
   - generates paid media without the owner's go.
-  It announces the first use of any outside skill: « [external-SKILL] <name> is being used ».
+  It announces the first use of any outside skill: « Outside skill in use: <name> ».
 - **Agents:** `<p>-skill-scout` (reads a skill and reports what it does, what it touches and its risks), `<p>-trial-runner` (runs a trial step by step), `<p>-catalog-keeper`.
 - **Propose when:** always.
 
 ---
 
-## 🏗️ Builder (`builder`), for example `🏗️ Build-Up [App]`
+## 🏗️ Builder (`builder`), for example `🏗️ <P>Builder [App]`
 - **Job:** the main product: its code, its flows, onboarding and tutorials, builds, the release procedure, and the version ledger.
 - **Owns:** the app's source, except the sub-areas given to other owners; `LEDGER.md`; the deploy steps.
 - **Never:**
@@ -151,6 +151,6 @@ Always present: **Master, Technique Brain, Creative Brain, Lab.** The others are
 ---
 
 ## Naming rules
-- One emoji per archetype, fixed: 🧭 🧠 🎨 🧪 🏗️ 🌐 🗄️ 🛡️ 🎮 🧊 ✅ 📣 👤. If the project needs two sessions of the same archetype, keep the emoji and change the name (`🏗️ Build-Up [App]`, `🏗️ Build-Up [Mobile]`).
+- One emoji per archetype, fixed: 🧭 🧠 🎨 🧪 🏗️ 🌐 🗄️ 🛡️ 🎮 🧊 ✅ 📣 👤. If the project needs two sessions of the same archetype, keep the emoji and change the name (`🏗️ <P>Builder [App]`, `🏗️ <P>Mobile [Mobile]`).
 - The name is short and uses the prefix where it reads well (`<P>Brain`, `<P>Data`, `<P>Security`).
 - The bracket says the role in plain words.

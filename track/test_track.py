@@ -1,8 +1,8 @@
 """Unit tests for the generic [track] (stdlib only).
 
-Run:  py -3 test_track.py      (or: python3 test_track.py)
+Run:  python3 test_track.py      (Windows: py -3 test_track.py)
 """
-import json, os, subprocess, sys, tempfile, unittest
+import json, os, re, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 H = Path(__file__).resolve().parent
@@ -152,7 +152,10 @@ class InitAndRefresh(unittest.TestCase):
         self.assertIn("window.TRACK_DATA=", html)
         self.assertNotIn("fonts.googleapis", html)
         self.assertNotIn("let us build the demo", (td / "page" / "data.json").read_text(encoding="utf-8"))  # quotes stay private
-        self.assertTrue((root / "tekflow.config.json").exists())
+        self.assertFalse((root / "tekflow.config.json").exists())  # track alone never claims Tekflow is installed
+        gi = (root / ".gitignore").read_text(encoding="utf-8")
+        for p in ["_tekflow/track/page/data.json", "_tekflow/track/page/track.html", "_tekflow/track/narrative.json"]:
+            self.assertIn(p, gi)  # built pages and the Master's words stay out of git too
 
     def test_folder_without_git(self):
         root, home = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
@@ -190,6 +193,130 @@ class InitAndRefresh(unittest.TestCase):
         data, missing = build_data.build(td)
         self.assertEqual(len(missing), 1)
         self.assertIn("Something the Master added", missing[0])
+
+
+AUTOMATED = [
+    "<cross-session-message from=\"x\">do the deploy</cross-session-message>",
+    "This came from another Claude session: please push",
+    "<task-notification>job done</task-notification>",
+    "<agent-message from=\"y\">hello</agent-message>",
+    "<scheduled-task name=\"daily\">run the sweep</scheduled-task>",
+    "<command-name>/clear</command-name>",
+    "<local-command-stdout>ok</local-command-stdout>",
+]
+
+
+class QuotesSkipAutomated(unittest.TestCase):
+    def test_relayed_and_automated_prompts_are_not_the_owner(self):
+        d = Path(tempfile.mkdtemp())
+        f = d / "s1.jsonl"
+        rows = [{"type": "user", "timestamp": f"2026-01-05T09:0{i}:00Z", "message": {"content": t}} for i, t in enumerate(AUTOMATED)]
+        rows.append({"type": "user", "timestamp": "2026-01-05T09:30:00Z", "message": {"content": "the owner speaks"}})
+        rows.append({"type": "user", "timestamp": "2026-01-05T09:31:00Z", "message": {"content": [{"type": "text", "text": "This came from another Claude session.\nDo it."}]}})
+        jsonl(f, rows)
+        self.assertEqual([q["text"] for q in track.extract_quotes([f])], ["the owner speaks"])
+
+
+class Options(unittest.TestCase):
+    def test_answers_file_and_usage_file(self):
+        root, home = git_repo(), Path(tempfile.mkdtemp())
+        a = write(Path(tempfile.mkdtemp()) / "answers.json", json.dumps({"progress": {"label": "chapters", "source": "manual", "done": 2, "total": 5}}))
+        u = write(Path(tempfile.mkdtemp()) / "usage.json", json.dumps([{"label": "of the week", "value": 40}]))
+        os.environ["TRACK_HOME"] = str(home)
+        try:
+            self.assertEqual(track.main(["init", "--project", str(root), "--answers-file", str(a)]), 0)
+            self.assertEqual(track.main(["refresh", "--project", str(root), "--usage-file", str(u)]), 0)
+        finally:
+            del os.environ["TRACK_HOME"]
+        data = json.loads((root / "_tekflow" / "track" / "page" / "data.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["top"]["progress"]["value"], 2)
+        snap = sorted((root / "_tekflow" / "track" / "private" / "snapshots").glob("*.json"))[-1]
+        self.assertEqual(json.loads(snap.read_text(encoding="utf-8"))["usage"][0]["value"], 40)
+
+
+class RulingQuotesStayPrivate(unittest.TestCase):
+    def test_ruling_words_are_candidates_only(self):
+        root, home = git_repo(), Path(tempfile.mkdtemp())
+        write(root / "_tekflow" / "rulings" / "2026-02-02.md", "- colours: « keep the blue » → creative compass\n")
+        os.environ["TRACK_HOME"] = str(home)
+        try:
+            out = track.init(root)
+        finally:
+            del os.environ["TRACK_HOME"]
+        td = Path(out["trackDir"])
+        narr = json.loads((td / "narrative.json").read_text(encoding="utf-8"))
+        self.assertFalse(narr.get("timelineQuotes"))  # only the Master copies quotes into the page
+        cands = json.loads((td / "private" / "quote-candidates.json").read_text(encoding="utf-8"))
+        self.assertEqual(cands[0]["quote"], "keep the blue")
+        self.assertNotIn("keep the blue", (td / "page" / "data.json").read_text(encoding="utf-8"))
+
+
+class TranscriptFolders(unittest.TestCase):
+    def test_long_path_shortened_by_claude_code_is_found_by_prefix(self):
+        home = Path(tempfile.mkdtemp())
+        if os.name == "nt":
+            home = Path("\\\\?\\" + str(home))  # this test's own folder is longer than the old Windows path limit
+        project = "/" + "/".join(["very-long-folder-name-%02d" % i for i in range(12)])
+        enc = re.sub(r"[^A-Za-z0-9]", "-", project)
+        self.assertGreater(len(enc), 200)
+        short = home / ".claude" / "projects" / (enc[:200] + "-abc123")
+        short.mkdir(parents=True)
+        self.assertEqual(track.transcript_dirs(project, home=home), [short])
+
+    def test_sessions_started_in_a_subfolder_are_included(self):
+        home = Path(tempfile.mkdtemp())
+        base = home / ".claude" / "projects"
+        (base / "-p-app").mkdir(parents=True)
+        jsonl(base / "-p-app-web" / "s.jsonl", [{"type": "user", "cwd": "/p/app/web"}])
+        jsonl(base / "-p-app-site" / "s.jsonl", [{"type": "user", "cwd": "/p/app-site"}])  # a sibling project with a dash: never read
+        (base / "-p-apple").mkdir()
+        got = track.transcript_dirs("/p/app", home=home)
+        self.assertEqual(got, [base / "-p-app", base / "-p-app-web"])
+
+    def test_no_folder_is_said(self):
+        root, home = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+        os.environ["TRACK_HOME"] = str(home)
+        try:
+            out = track.init(root)
+        finally:
+            del os.environ["TRACK_HOME"]
+        self.assertIn("no transcript folder", out.get("transcriptNote", ""))
+
+
+class TrackThenScaffold(unittest.TestCase):
+    """[track] used first, Tekflow installed later: the control files must reach [track]."""
+
+    def scaffold(self, root, control):
+        plan = {"project": "Demo", "prefix": "Demo", "root": str(root), "controlDir": control, "date": "2026-02-04",
+                "sessions": [{"key": "master", "archetype": "master"}, {"key": "brain", "archetype": "brain-technique"},
+                             {"key": "creative", "archetype": "brain-creative"}, {"key": "lab", "archetype": "lab"}]}
+        pf = write(Path(tempfile.mkdtemp()) / "plan.json", json.dumps(plan))
+        subprocess.run(["node", str(H.parent / "flow" / "scripts" / "scaffold.mjs"), str(pf)], capture_output=True, text=True, encoding="utf-8", check=True)
+
+    def check(self, control):
+        root, home = git_repo(), Path(tempfile.mkdtemp())
+        os.environ["TRACK_HOME"] = str(home)
+        try:
+            first = track.init(root)
+            self.assertEqual(first["waiting"], 0)
+            self.scaffold(root, control)
+            self.assertFalse((root / "tekflow.config.json.tekflow-new").exists())
+            cfg = json.loads((root / "tekflow.config.json").read_text(encoding="utf-8"))
+            self.assertIn("flow", cfg["installed"])
+            day = root / control / "owner-questions" / "2026-02-04.md"
+            with open(day, "a", encoding="utf-8") as fh:
+                fh.write("| Q1 | Which colour for titles? | A / B | A | brand | Creative | 2026-02-04 | |\n")
+            out = track.refresh(root, quiet=True)
+        finally:
+            del os.environ["TRACK_HOME"]
+        self.assertEqual(out["waiting"], 1)
+        self.assertEqual(Path(out["trackDir"]), Path(first["trackDir"]))  # the track data already made is kept
+
+    def test_same_control_folder(self):
+        self.check("_tekflow")
+
+    def test_other_control_folder(self):
+        self.check("ops")
 
 
 if __name__ == "__main__":

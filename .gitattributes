@@ -1,0 +1,10 @@
+# Keep scripts runnable on every system: LF line endings for code and hooks (a CRLF shebang breaks sh and node on Linux/macOS).
+* text=auto
+*.mjs text eol=lf
+*.js text eol=lf
+*.py text eol=lf
+*.sh text eol=lf
+flow/templates/hooks/pre-commit text eol=lf
+*.json text eol=lf
+*.html text eol=lf
+*.md text

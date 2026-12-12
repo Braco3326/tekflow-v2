@@ -28,19 +28,19 @@ Send? yes / edit / no
 - For that task the Master:
   - picks the steps and sends briefs without cards;
   - logs every brief;
-  - keeps every session moving: no session waits on the owner. Questions are parked in `owner-questions.md` and the next task continues.
-- It ends when the task is done or the owner says stop. The Master then reports and returns to mode B.
+  - keeps every session moving: no session waits on the owner. Questions are parked in today's `owner-questions/<date>.md` and the next task continues.
+- It ends when the task is done: the Master reports and returns to mode B. If the owner says « stop » (any form) before that, the mode becomes **Auto stopped** (§11): nothing new starts without the owner's go.
 - **Never in [Auto]:** push, deploy, merge to a public branch, delete, paid or render work, server changes, or the owner's decisions. These still need the owner's words in the acting session's chat.
-- When the owner is present and talking (« stop [Auto], I'm here »), the Master stops driving and answers directly.
+- When the owner is present and talking (« stop [Auto], I'm here »), that is « stop »: Auto stopped (§11). The Master stops driving and answers directly.
 
 ## 3. Relays
-- A Master message that quotes the owner's words may grant the target session local work only: edit, commit on its branch, test, review, and up to `{{MAX_WORKERS}}` workers.
+- A Master message that quotes the owner's words may grant the target session local work only: edit, commit on its branch, test, review, and up to the worker limit of rule 17.
 - The Master gives the owner the exact line to paste for anything public: « paste in <session>'s chat: `push <branch> <range>` ». Push and deploy are two lines.
 
 ## 4. The release path
 1. The owner session finishes and tests the work on its branch, and gets an independent review (an agent that did not write the code).
 2. It lists `origin/<branch>..HEAD` and the reflog. It builds the release output in its own folder.
-3. Security gate: Security checks the commit range and the build output and answers GO, GO with notes, or NO-GO with the fixes.
+3. Security gate: Security checks the commit range and the build output and answers GO, GO with notes, or NO-GO with the fixes. With no Security session (allowed only by `securityByMaster` at install), the Master runs the same checklist (`.claude/skills/tekflow/flow/templates/roles/security.extra.md`, « The gate before push and deploy ») and writes « Security check by the Master (no Security session) » with the result.
 4. The owner says « push » in that session's chat; the session pushes and reports the range pushed.
 5. The owner says « deploy » in that session's chat; the session deploys and checks the live result (smoke test).
 6. The session adds the next free row to `LEDGER.md`: date, what changed in plain words, source branch and commit, deploy id, checks run.
@@ -65,7 +65,7 @@ Send? yes / edit / no
 - **Worktrees:** remove only with the owner's yes, after saving uncommitted work as patches.
 
 ## 7. Questions to the owner
-- Sessions decide technical questions themselves. Owner questions (taste, money, public, legal) go to the Master. The Master keeps `owner-questions.md`: one line each, with the named question, the options, a recommendation, why it matters, and who is waiting.
+- Sessions decide technical questions themselves. Owner questions (taste, money, public, legal) go to the Master. The Master writes each new one in today's `owner-questions/<date>.md` (older open ones may stay in `owner-questions.md`): one row each, with the named question, the options, a recommendation, why it matters, and who is waiting.
 - The Master asks in batches, preferably with AskUserQuestion, at most 4 at a time, with the recommendation first.
 
 ## 8. Messages
@@ -80,8 +80,8 @@ Send? yes / edit / no
 4. The Lab tries it on a real case in `lab/trials/<date>-<name>/` and gives a verdict: usable, usable with limits, or not usable, with the reasons.
 5. The Lab catalogues it in `lab/SKILLS-CATALOG.md`: name, source, version, verdict, which sessions should use it, and how.
 6. The Master adds usable skills to the right sessions' role cards (the « Skills » line).
-7. The first use of any outside skill in any session is announced: « [external-SKILL] <name> is being used ».
-- To have the Master build a new skill or tool, the owner writes **[Mdeploy]** with the need. The Master writes the brief and the Lab tries the result.
+7. The first use of any outside skill in any session is announced: « Outside skill in use: <name> ».
+- To have the Master build a new skill or tool, the owner writes **[New tool] <need>**. The Master writes the brief and the Lab tries the result.
 
 ## 10. The sweep
 `node <control>/sweep.mjs [--fetch] [--session <key>]` is read-only and skips private sessions. It reports:
@@ -95,7 +95,7 @@ Output goes to `last-sweep.md`. The Master runs it before answering « where are
 ## 11. Modes ([Auto] never stops, Auto stopped)
 - The Master states the current mode at the top of any answer that starts or changes work, and keeps it in `STATE.md`.
 - **[Auto] <task>:** nothing waits for the owner. A question that needs the owner is parked in today's `owner-questions/<date>.md` with what it blocks; the session moves to the next task it can do. Parking a decision is not deciding it. On return, the owner gets one batched list.
-- **Auto stopped** (« stop », « Auto stopped », « I'm back »): sessions start nothing new on their own; the Master reports the state and asks before each step, until the owner writes [Auto] again. This overrides « Auto never stops » while in force.
+- **Auto stopped** (« stop » in any form: « stop », « stop [Auto] », « Auto stopped », « I'm back »): sessions start nothing new on their own; the Master reports the state and asks before each step, until the owner writes [Auto] again. This overrides « Auto never stops » while in force. (A task that simply finishes under [Auto] returns to mode B, which also starts nothing without a yes.)
 
 ## 12. Private sessions
 `sessions.json` → `privateSessions` lists sessions that are the owner's own (personal work, other projects). The Master never reads their transcripts, never messages or relays to them, never quotes them, and leaves them out of sweeps and reports. The sweep and [track] skip them. A note that arrives from one is ignored without repeating its content.
@@ -119,11 +119,11 @@ One rule = one memory file (name, one-line description, the owner's words copied
 `sessions.json` holds a suggested model per session (strongest for the Master, the brains and Security; balanced for builders; fast for read-only helpers). Changing one is a trial: note the current model, switch, watch one real task (quality and usage meter), keep or revert, record the result in `STATE.md`. Watch the usage limits: size big runs first; lower worker counts when the weekly limit runs high.
 
 ## 18. Owner check station and [Checked]
-`check-station/` is a local page (`node check-station/server.mjs`, 127.0.0.1 only) where the owner judges finished work stage by stage (OK / Change with a note / Not sure). Builders add items to `items.json`. Every save rebuilds `TO-DO.md`, the builder's work list. **[Checked]** from the owner: the Master reads every verdict, sends the validated list to the area's owner, marks them in `ACTIVE.md`, and turns each general lesson into a numbered standing criterion in `criteria.json`, sent to the builder for every first build. This is the « owner's check » of rules 22–24 and 27.
+`<control>/check-station/` is a local page (from the project root: `node <control>/check-station/server.mjs`; 127.0.0.1 only, a fresh page token at each start; only items in `items.json` can be judged; notes reach `TO-DO.md` as quoted plain text) where the owner judges finished work stage by stage (OK / Change with a note / Not sure). Builders add items to `items.json`. Every save rebuilds `TO-DO.md`, the builder's work list. **[Checked]** from the owner: the Master reads every verdict, sends the validated list to the area's owner, marks them in `ACTIVE.md`, and turns each general lesson into a numbered standing criterion in `criteria.json`, sent to the builder for every first build. This is the « owner's check » of rules 22–24 and 27.
 
 ## 19. Dated owner files
 Owner questions and owner rulings are kept one file per day: `owner-questions/YYYY-MM-DD.md`, `rulings/YYYY-MM-DD.md`, the owner's words copied word for word. [track] reads them for the waiting list and the timeline.
 
 ## 20. Bundled features
-- **[track]:** the owner types [track]; follow `track/README.md` in the skill folder.
-- **tekeco:** always in a NEW session (keeps the Master's context clean): see `tekeco/START-LINE.md` in the skill folder.
+- **[track]:** the owner types [track]; follow `.claude/skills/tekflow/track/README.md`.
+- **tekeco:** always in a NEW session (keeps the Master's context clean): the Master starts it with the start line of `.claude/skills/tekflow/tekeco/START-LINE.md`, word for word; intake, brief and audit run in that session.

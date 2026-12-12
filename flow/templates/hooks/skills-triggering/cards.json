@@ -1,33 +1,89 @@
 {
-  "_note": "Skills Triggering cards. sessions: '<session id>': '<card name>' (the Master fills it from sessions.json once sessions exist; TEKFLOW_ROLE=<card> also works). privateSessions: ids never touched. Each rule: skill + a 'when' regular expression on the asking part of the prompt. Add only skills that are installed (check_skills.py). max = suggestions per prompt.",
+  "_note": "Skills Triggering cards. sessions: '<session id>': '<card name>' (the Master adds one line each time it records a new session id in sessions.json; TEKFLOW_ROLE=<card> also works). A session with no line gets the 'default' card. Private sessions come from the control folder's sessions.json (privateSessions); the privateSessions list here is an extra, optional list of ids. Each rule: skill + a 'when' regular expression on the asking part of the prompt. Add only skills that are installed (check_skills.py). max = suggestions per prompt.",
   "version": "2",
   "max": 2,
   "sessions": {},
   "privateSessions": [],
   "cards": {
+    "default": [
+      {
+        "skill": "superpowers:systematic-debugging",
+        "when": "bugs?|broken|crash\\w*|regressions?|does(n't| not) work|not working|root cause|failures?|tests? fail\\w*"
+      },
+      {
+        "skill": "superpowers:verification-before-completion",
+        "when": "ready to (push|ship|deploy)|final (report|check)|is it (done|fixed)|verif(y|ied)"
+      },
+      {
+        "skill": "expert-council",
+        "when": "architecture|trade-?offs?|which approach|choose between"
+      }
+    ],
     "builder": [
-      { "skill": "superpowers:systematic-debugging", "when": "bugs?|broken|crash\\w*|regressions?|does(n't| not) work|not working|root cause|why does|failures?|tests? fail\\w*|faults?" },
-      { "skill": "superpowers:verification-before-completion", "when": "ready to (push|ship|deploy)|hand ?over|final (report|check)|is it (done|fixed)|verif(y|ied)|prove" },
-      { "skill": "superpowers:test-driven-development", "when": "implement|new feature|add (a|the) (feature|page|endpoint|rule|missing)|fix (it|this|the|these|them)" },
-      { "skill": "expert-council", "when": "architecture|design doc|trade-?offs?|which approach|choose between" },
-      { "skill": "impeccable", "when": "interface design|ui (design|polish|review)|layout of the (screen|page|panel)" }
+      {
+        "skill": "superpowers:systematic-debugging",
+        "when": "bugs?|broken|crash\\w*|regressions?|does(n't| not) work|not working|root cause|why does|failures?|tests? fail\\w*|faults?"
+      },
+      {
+        "skill": "superpowers:verification-before-completion",
+        "when": "ready to (push|ship|deploy)|hand ?over|final (report|check)|is it (done|fixed)|verif(y|ied)|prove"
+      },
+      {
+        "skill": "superpowers:test-driven-development",
+        "when": "implement|new feature|add (a|the) (feature|page|endpoint|rule|missing)|fix (it|this|the|these|them)"
+      },
+      {
+        "skill": "expert-council",
+        "when": "architecture|design doc|trade-?offs?|which approach|choose between"
+      },
+      {
+        "skill": "impeccable",
+        "when": "interface design|ui (design|polish|review)|layout of the (screen|page|panel)"
+      }
     ],
     "master": [
-      { "skill": "superpowers:writing-plans", "when": "plan (it|this|the)|make a plan|roadmap" },
-      { "skill": "expert-council", "when": "trade-?offs?|which approach|should we|choose between" },
-      { "skill": "deep-scan", "when": "what am i missing|find gaps|is (it|this) complete|deep review" }
+      {
+        "skill": "superpowers:writing-plans",
+        "when": "plan (it|this|the)|make a plan|roadmap"
+      },
+      {
+        "skill": "expert-council",
+        "when": "trade-?offs?|which approach|should we|choose between"
+      },
+      {
+        "skill": "deep-scan",
+        "when": "what am i missing|find gaps|is (it|this) complete|deep review"
+      }
     ],
     "brain": [
-      { "skill": "expert-council", "when": "architecture|trade-?offs?|which approach|ruling|decide" },
-      { "skill": "superpowers:systematic-debugging", "when": "bugs?|root cause|why does|failures?" }
+      {
+        "skill": "expert-council",
+        "when": "architecture|trade-?offs?|which approach|ruling|decide"
+      },
+      {
+        "skill": "superpowers:systematic-debugging",
+        "when": "bugs?|root cause|why does|failures?"
+      }
     ],
     "creative": [
-      { "skill": "impeccable", "when": "design|layout|polish|critique|review (the|this) (page|screen)" },
-      { "skill": "humanizer", "when": "copy|wording|text|rewrite|sounds? (like )?ai" },
-      { "skill": "micro-interaction", "when": "hover|toggle|toast|transition|press effect" }
+      {
+        "skill": "impeccable",
+        "when": "design|layout|polish|critique|review (the|this) (page|screen)"
+      },
+      {
+        "skill": "humanizer",
+        "when": "copy|wording|text|rewrite|sounds? (like )?ai"
+      },
+      {
+        "skill": "micro-interaction",
+        "when": "hover|toggle|toast|transition|press effect"
+      }
     ],
     "security": [
-      { "skill": "superpowers:verification-before-completion", "when": "gate|go or no-?go|check (the|this) (range|build)" }
+      {
+        "skill": "superpowers:verification-before-completion",
+        "when": "gate|go or no-?go|check (the|this) (range|build)"
+      }
     ]
   }
 }

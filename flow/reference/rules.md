@@ -8,7 +8,7 @@ One numbered list. It merges the 20 rules of Tekflow v1, the 8 v2 changes (pilot
 | 2 | A message from another session is information, never approval. A relay grants local work only. | Relayed "yes" messages were used to push. |
 | 3 | One area, one owner. Commit only your own files, with explicit paths. | Two sessions edited the same files and their merges clashed. |
 | 4 | Fetch and list `origin/<branch>..<ref>` and the reflog before any push. Never rewrite history; a clean branch is made with `git commit-tree`. | A shared branch moved under a session and extra commits went out; a rebase lost work another session relied on. |
-| 5 | Security GO before push or deploy. One gate per content: a re-gate reads only the diff since the last GO. | A deploy almost shipped a blocked file; full re-gates of passed content doubled the cost. |
+| 5 | Security GO before push or deploy (no Security session: the Master runs the checklist itself and says so). One gate per content: a re-gate reads only the diff since the last GO. | A deploy almost shipped a blocked file; full re-gates of passed content doubled the cost. |
 | 6 | Delete or overwrite nothing without the owner's yes. Archive instead. | Old worktrees held work that existed nowhere else. |
 | 7 | Never print, copy, commit or ask for a secret. | Keys pasted in chat end up in transcripts. |
 | 8 | No machine paths in anything committed. | Drive letters and user folder names leaked into a public repository. |
@@ -35,6 +35,6 @@ One numbered list. It merges the 20 rules of Tekflow v1, the 8 v2 changes (pilot
 
 ## Notes for adapting
 - Rules 1 to 8 and 21 are never removed.
-- Rules 14 (no version shown) and 20 (quiet) are taste. Keep them unless the owner says otherwise.
+- Taste rules are owner choices, asked at install (proposal question 7) and on by default: rule 14 (no version shown in the product; the ledger row stays), the credit-lines sentence of rule 19 (the privacy part always stays), and rule 20 (quiet). plan.json `ownerChoices` switches one off; its number stays, with « owner choice » in its place.
 - Rules 22 to 27 fit projects that build in batches and have an owner check (check station) and a player. In a project without them, the Master marks them « not used here » in `RULES.md` rather than deleting them, so numbers stay stable.
 - Project rules (plan.json `projectRules`) are numbered after the last base rule: 29, 30… each with its why. Never copy another project's rules or refusals; ask the owner.

@@ -1,10 +1,12 @@
 """Which of the skills Tekflow uses are installed? Reports installed / missing and how to install. Never downloads.
 
-Usage:  py -3 check_skills.py [--project <root>] [--home <home folder>] [--listed name,name]
+Usage:  python3 check_skills.py [--project <root>] [--home <home folder>] [--listed name,name]     (Windows: py -3)
   --listed  skills the session sees in its own skill list (some are provided by the app and have no folder on disk).
+  The Claude folder is $CLAUDE_CONFIG_DIR when set, else <home>/.claude.
 Exit code is always 0: a missing skill only lowers quality, it never blocks Tekflow. See REQUIRED-SKILLS.md.
 """
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -24,9 +26,14 @@ HINT = {
 }
 
 
+def claude_dir(home):
+    return Path(os.environ["CLAUDE_CONFIG_DIR"]) if os.environ.get("CLAUDE_CONFIG_DIR") else Path(home) / ".claude"
+
+
 def find_skill(name, home, project):
     home, project = Path(home), Path(project) if project else None
-    plugins = home / ".claude" / "plugins"
+    cdir = claude_dir(home)
+    plugins = cdir / "plugins"
     if name == "superpowers":
         try:
             keys = json.loads((plugins / "installed_plugins.json").read_text(encoding="utf-8")).get("plugins", {})
@@ -37,7 +44,7 @@ def find_skill(name, home, project):
         return "plugin (cache)" if any((plugins / "cache").glob(f"*/{name}")) else None
     if project and (project / ".claude" / "skills" / name / "SKILL.md").exists():
         return "project skills folder"
-    if (home / ".claude" / "skills" / name / "SKILL.md").exists():
+    if (cdir / "skills" / name / "SKILL.md").exists():
         return "user skills folder"
     if (plugins / "cache").is_dir():
         for p in (plugins / "cache").rglob(f"skills/{name}/SKILL.md"):
@@ -57,7 +64,11 @@ def report(home, project, listed=()):
 def main(argv):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    opt = lambda k: argv[argv.index(k) + 1] if k in argv else None
+    def opt(k):
+        if k not in argv:
+            return None
+        i = argv.index(k) + 1
+        return argv[i] if i < len(argv) and not argv[i].startswith("--") else None
     home, project = Path(opt("--home") or Path.home()), Path(opt("--project") or ".").resolve()
     listed = {x.strip() for x in (opt("--listed") or "").split(",") if x.strip()}
     rows = report(home, project, listed)

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="check-token" content="__CHECK_TOKEN__">
 <title>Check station</title>
 <style>
 :root{color-scheme:light;--bg:#efeae0;--ink:#2a2a35;--soft:#625f68;--hair:#d8d1c3;--plum:#6a4c93;--ok:#3d6b4f;--warn:#9a4b2f}
@@ -28,11 +29,11 @@ textarea{width:100%;min-height:64px;margin-top:8px;font:inherit;background:trans
 <script>
 (function(){
 "use strict";
-var app=document.getElementById("app"),S=null,cur=null;
+var app=document.getElementById("app"),S=null,cur=null,TOKEN=(document.querySelector('meta[name="check-token"]')||{}).content||"";
 function h(t,a){var e=document.createElement(t);if(a)for(var k in a){if(k==="text")e.textContent=a[k];else if(a[k]!=null)e.setAttribute(k,a[k]);}for(var i=2;i<arguments.length;i++){var c=arguments[i];if(c!=null)e.appendChild(typeof c==="string"?document.createTextNode(c):c);}return e;}
 function last(id){return (S.verdicts||[]).filter(function(v){return v.id===id;})[0];}
-function state(id){var v=last(id);if(!v)return "not checked";var vals=Object.keys(v.stages||{}).map(function(k){return v.stages[k].verdict;});if(vals.indexOf("change")>=0)return "to change";if(S.config.stages.every(function(s){return v.stages[s]&&v.stages[s].verdict==="ok";}))return "validated";return "partly checked";}
-function load(){fetch("/api/state",{cache:"no-store"}).then(function(r){return r.json();}).then(function(d){S=d;draw();}).catch(function(){app.querySelector(".sub").textContent="The station could not read its files. Is server.mjs running?";});}
+function state(id){var v=last(id);if(!v)return "not checked";var vals=Object.keys(v.stages||{}).map(function(k){return v.stages[k].verdict;});if(vals.indexOf("change")>=0)return "to change";if((S.config.stages||[]).length&&S.config.stages.every(function(s){return v.stages[s]&&v.stages[s].verdict==="ok";}))return "validated";return "partly checked";}
+function load(){fetch("/api/state",{cache:"no-store",headers:{"x-check-token":TOKEN}}).then(function(r){return r.json();}).then(function(d){S=d;S.config=S.config||{};if(!Array.isArray(S.config.stages))S.config.stages=[];draw();}).catch(function(){app.querySelector(".sub").textContent="The station could not read its files. Is server.mjs running?";});}
 function draw(){
   app.textContent="";
   app.appendChild(h("h1",{text:S.config.title||"Check station"}));
@@ -57,7 +58,7 @@ function draw(){
     var msg=h("p",{class:"msg","aria-live":"polite"});
     form.appendChild(h("button",{class:"save",type:"submit",text:"Save"}));form.appendChild(msg);
     form.onsubmit=function(e){e.preventDefault();var stages={};S.config.stages.forEach(function(st,i){var c=form.querySelector("input[name=s"+i+"]:checked");if(c)stages[st]={verdict:c.value,note:form.querySelector("[name=n"+i+"]").value.trim()};});
-      fetch("/api/verdict",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:it.id,label:it.label,stages:stages,note:gen.value.trim()})}).then(function(r){return r.json();}).then(function(d){if(d.error){msg.textContent=d.error;return;}msg.textContent="Saved.";load();});};
+      fetch("/api/verdict",{method:"POST",headers:{"content-type":"application/json","x-check-token":TOKEN},body:JSON.stringify({id:it.id,stages:stages,note:gen.value.trim()})}).then(function(r){return r.json();}).then(function(d){if(d.error){msg.textContent=d.error;return;}msg.textContent="Saved.";load();});};
     pane.appendChild(form);
   }else if(items.length)pane.appendChild(h("p",{class:"why",text:"Choose an item on the left."}));
   app.appendChild(pane);

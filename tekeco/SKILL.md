@@ -24,6 +24,7 @@ A generic audit prompt measures generic things. Tekeco first **reads the project
    - Is any spending your deliberate choice and so not a finding?
 3. **Write the brief** from `template.md`. Fill every PROFILE slot, and keep every INVARIANT block word for word. Save it in the project, for example `briefs/YYYY-MM-DD-tekeco-audit.md`. Show it to the user in full.
 4. **Hand it over to run.** The user starts a new session on the model they choose and pastes the brief. If you can start sessions yourself, offer to.
+   **Tekflow case:** if this session was itself started from Tekflow's start line (`tekeco/START-LINE.md`), it already is that new session: after the user's go on the brief, run the audit here and do not open another session.
 
 ## Invariants: what a fitted brief must keep, and why
 

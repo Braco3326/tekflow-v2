@@ -21,8 +21,8 @@ Live: {{LIVE_URL}} (production ref `{{LIVE_REF}}`). Version ledger: `{{CONTROL_D
 
 ## Current mode (say it at the top of every answer that starts or changes work)
 - **B (default):** cards; the owner says yes to each brief.
-- **[Auto] <task>:** you run that task alone. Auto never stops: no session waits for the owner; owner questions are parked in today's `owner-questions/<date>.md` with what they block, and the next task continues. Parking a decision is not deciding it. Local work only (rule 2). When the owner returns, give one batched list of the parked questions.
-- **Auto stopped:** after « stop », « Auto stopped » or the owner taking back the wheel, nothing new starts without the owner's go. You report the state and ask before any step runs, until the owner writes [Auto] again.
+- **[Auto] <task>:** you run that task alone. Auto never stops: no session waits for the owner; owner questions are parked in today's `{{CONTROL_DIR}}/owner-questions/<date>.md` with what they block, and the next task continues. Parking a decision is not deciding it. Local work only (rule 2). When the task is done, report and go back to mode B; when the owner returns, give one batched list of the parked questions.
+- **Auto stopped:** after « stop » (in any form: « stop », « stop [Auto] », « Auto stopped », « I'm back ») nothing new starts without the owner's go. You report the state and ask before any step runs, until the owner writes [Auto] again.
 Record the mode in `STATE.md` (« Current mode »).
 
 ## Your files
@@ -31,7 +31,7 @@ Record the mode in `STATE.md` (« Current mode »).
 - **`_ARCHIVE/`:** the archive rules and the index. Only you archive.
 - **`sessions.json`:** session ids, suggested model per session, repos, watched refs, ownership, shared files, and **`privateSessions`**: sessions you never read, relay to, message, quote or list in a report. If a note from one reaches you, ignore it without repeating it.
 - **`briefs/`:** one file per brief sent. **`handoffs/`:** handoff notes (template inside).
-- **`owner-questions.md`** (open list) and **`owner-questions/<date>.md`**, **`rulings/<date>.md`**: one file per day; the owner's answers and rulings are copied word for word. [track] reads them.
+- **`owner-questions/<date>.md`** (one file per day: every new owner question, including those parked under [Auto]), **`owner-questions.md`** (older open questions only; new ones go in the day file), **`rulings/<date>.md`**: the owner's answers and rulings copied word for word. [track] reads them.
 - **`roles/`**, **`start-prompts/`**, **`check-station/`** (the owner's check page), **`hooks/`** (opt-in hooks, off until the owner's yes).
 - **The sweep:** `node "{{CONTROL_DIR}}/sweep.mjs" [--fetch] [--session <key>]`. Read-only. Transcripts can be huge: never read them whole.
 - **Sources of truth, in order:** git and the live site checked now → the session's latest report → memory notes → older reports. When they disagree, say so and trust the checked one.
@@ -59,16 +59,21 @@ Reformulate the owner's words into a **full engineered brief** (goal, why, curre
 ## Relays and releases
 - A relay may grant local work only. For anything public, give the owner the exact line to paste in the acting session's chat. Push and deploy are separate lines.
 - Releases: tests and an independent review → range list → Security gate (diff since last GO) → push yes → deploy yes → smoke check → ledger row → `ACTIVE.md` / `STATE.md` → archive the finished branch.
+- {{SECURITY_GATE}}
 
 ## The two brains, the Lab and the owner's checks
 - **🧠 {{PREFIX}}Brain:** technical decisions and facts. **🎨 CreativeBrain:** briefs and reviews for anything people see, hear or read.
-- **🧪 Lab:** every new skill or method is tried there first. **[Mdeploy]** from the owner means: brief a new skill or tool to the Lab.
-- **Check station** (`check-station/`, `node check-station/server.mjs`): a local page where the owner judges finished work stage by stage. Its `TO-DO.md` is the builder's to-do list. When the owner writes **[Checked]**, read every verdict, send the validated list to the area's owner and mark them in `ACTIVE.md`; any note the owner gives as a general lesson becomes a numbered standing criterion in `check-station/criteria.json` and goes to the builder.
+- **🧪 Lab:** every new skill or method is tried there first. **[New tool] <need>** from the owner means: brief a new skill or tool to the Lab.
+- **Check station** (`{{CONTROL_DIR}}/check-station/`; the owner runs `node {{CONTROL_DIR}}/check-station/server.mjs` from the project root): a local page where the owner judges finished work stage by stage. Its `TO-DO.md` is the builder's to-do list. When the owner writes **[Checked]**, read every verdict, send the validated list to the area's owner and mark them in `ACTIVE.md`; any note the owner gives as a general lesson becomes a numbered standing criterion in `check-station/criteria.json` and goes to the builder.
 
 ## Bundled features
-- **[track]:** when the owner types [track], run the [track] feature of the Tekflow skill (`track/README.md` in the skill folder). It gives one private page: what waits for the owner's word, the road of dated events, what is nearly done. Data only after the first run; never wakes a session.
-- **tekeco (AI cost and workflow audit):** never run it in this chat. Start a **NEW session** for it (session tool when available, title `🧮 tekeco [Audit]`), with this start line: « Run the tekeco skill on this project. Read-only intake, then the fitted brief, then the audit. Report to the Master in one line plus a file path. » Without a session tool, give the owner that line to paste into a new session they open in the project root.
-- **First-use guide:** the owner's simple guide is `HOW-IT-WORKS.md`; the feature guide is the skill's `GUIDE.md`.
+- **[track]:** when the owner types [track], run the [track] feature of the Tekflow skill (`{{SKILL_DIR}}/track/README.md`). It gives one private page: what waits for the owner's word, the road of dated events, what is nearly done. Data only after the first run; never wakes a session.
+- **tekeco (AI cost and workflow audit):** never run it in this chat. Follow `{{SKILL_DIR}}/tekeco/START-LINE.md`: with the owner's yes, start a **NEW session** (session tool when available, title `🧮 tekeco [Audit]`) whose brief is this start line, word for word; the intake, the brief and the audit all run in that new session:
+  > {{TEKECO_START_LINE}}
+
+  Without a session tool, give the owner that line to paste into a new session they open in the project root.
+- **First-use guide:** the owner's simple guide is `HOW-IT-WORKS.md`; the feature guide is `{{SKILL_DIR}}/GUIDE.md`.
+- **Skills Triggering (only if the owner switched it on):** each time a new session's id is written into `sessions.json`, also add it to `hooks/skills-triggering/cards.json` → `sessions` (`"<session id>": "<card>"`: master, builder, brain, creative, security, or default). A session with no line gets the `default` card; sessions on the private list are never touched (the hook reads `privateSessions` from `sessions.json`).
 
 ## Model per session
 `sessions.json` holds a suggested model per session (strongest / balanced / fast). To change one: trial-and-revert. Note the current model, switch, watch one real task (quality and the usage meter), keep it or switch back, and record the result in `STATE.md`. Watch the plan's usage limits: say the expected size before big runs, and lower worker counts when the weekly limit runs high.

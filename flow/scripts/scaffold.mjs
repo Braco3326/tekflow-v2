@@ -5,6 +5,7 @@
 // usage: node scaffold.mjs <plan.json> [--dry-run]
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -14,6 +15,29 @@ const T = p => fs.readFileSync(path.join(FLOW, 'templates', p), 'utf8');
 const VERSION = (() => { try { return fs.readFileSync(path.join(SKILL, 'VERSION'), 'utf8').trim(); } catch { return 'unknown'; } })();
 const BASE_RULES = 28; // last number of RULES-BLOCK.md (rules version 2.0)
 const MODEL_HINT = { master: 'strongest', 'brain-technique': 'strongest', 'brain-creative': 'strongest', security: 'strongest', verify: 'fast' };
+
+function hasRemote(root) {
+  try { return execFileSync('git', ['-c', 'safe.directory=*', '-C', path.resolve(root), 'remote'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000 }).trim() !== ''; } catch { return false; }
+}
+
+// The tekeco start line, copied word for word from tekeco/START-LINE.md (one source for both files).
+function tekecoStartLine() {
+  const line = fs.readFileSync(path.join(SKILL, 'tekeco', 'START-LINE.md'), 'utf8').split(/\r?\n/).find(l => l.startsWith('> '));
+  if (!line) throw new Error('tekeco/START-LINE.md has no start line (a line starting with "> ")');
+  return line.slice(2).trim();
+}
+
+// Taste rules are owner choices (asked at install, default on). Numbers stay stable when one is off.
+function ownerChoiceRules(choices = {}, CONTROL) {
+  const on = k => choices[k] !== false;
+  return {
+    RULE_14: on('noVersionInProduct')
+      ? `No version number shown in the product. Every release gets a row in \`${CONTROL}/LEDGER.md\`.`
+      : `Every release gets a row in \`${CONTROL}/LEDGER.md\`. (Owner choice: a version number may be shown in the product.)`,
+    RULE_19_CREDITS: on('noCreditLines') ? ' No co-author, vendor or model credit lines in commits or public files.' : '',
+    RULE_20: on('quietAudio') ? 'Mute audio before opening anything that plays sound. Never play audio aloud.' : 'Not used here (owner choice: no rule on audio).',
+  };
+}
 
 export function validate(plan) {
   const errors = [];
@@ -31,6 +55,10 @@ export function validate(plan) {
   for (const must of ['master', 'brain-technique', 'brain-creative', 'lab']) if (!(plan.sessions ?? []).some(s => s.archetype === must)) errors.push(`plan has no ${must} session (always required)`);
   if ((plan.sessions ?? []).length > 12) errors.push('more than 12 sessions: merge some areas');
   for (const o of plan.ownership ?? []) if (o.owner && !keys.has(o.owner) && !['shared', 'shared-deploy'].includes(o.owner)) errors.push(`ownership prefix ${o.prefix}: owner "${o.owner}" is not a session key`);
+  // rule 5 needs a Security GO before every push: once the project has a git remote, a Security session is required,
+  // unless the owner chose that the Master runs the Security checklist itself (plan.securityByMaster).
+  if (plan.root && !(plan.sessions ?? []).some(s => s.archetype === 'security') && !plan.securityByMaster && hasRemote(plan.root))
+    errors.push('the project has a git remote, so pushes need a Security GO (rule 5): add a Security session, or set "securityByMaster": true so the Master runs the Security checklist itself');
   return errors;
 }
 
@@ -56,8 +84,10 @@ export function build(plan, { dry = false } = {}) {
     OWNER_LANG: plan.ownerLang ?? 'English', COPY_LANG: plan.copyLang ?? plan.ownerLang ?? 'English', MAX_WORKERS: String(plan.maxWorkers ?? 2),
     LIVE_URL: plan.live?.url ?? 'TODO(owner): live URL', LIVE_REF: plan.live?.ref ?? 'TODO(owner): production branch',
     SHARED_FILES: (plan.sharedFiles ?? []).map(f => `\`${f}\``).join(', ') || 'none yet', PROJECT_RULES: projectRules, ON_HOLD: onHold,
+    SKILL_DIR: '.claude/skills/tekflow', TEKECO_START_LINE: tekecoStartLine(),
+    ...ownerChoiceRules(plan.ownerChoices, CONTROL),
   };
-  const fill = (s, extra = {}) => s.replace(/\{\{([A-Z_]+)\}\}/g, (m, k) => (k in extra ? extra[k] : k in V ? V[k] : m));
+  const fill = (s, extra = {}) => s.replace(/\{\{([A-Z0-9_]+)\}\}/g, (m, k) => (k in extra ? extra[k] : k in V ? V[k] : m));
   V.RULES_BLOCK = fill(T('control/RULES-BLOCK.md')).trimEnd();
 
   const S = plan.sessions.map((s, i) => {
@@ -66,7 +96,7 @@ export function build(plan, { dry = false } = {}) {
     return {
       ...s, a, i, name, emoji, role, title: `${emoji} ${name} [${role}]`,
       job: fill(s.job ?? a.job), owns: (s.owns ?? a.owns).map(x => fill(x)),
-      never: [...a.never, ...(s.notJob ?? []).map(x => `work on ${x} (another owner's area)`)],
+      never: [...a.never.filter(n => !(plan.ownerChoices?.noVersionInProduct === false && /version number/.test(n))), ...(s.notJob ?? []).map(x => `work on ${x} (another owner's area)`)],
       agents: s.agents ?? a.agents, skills: s.skills ?? [], folder: s.folder ?? a.folder, paths: (s.paths ?? []).map(p => path.isAbsolute(p) ? rel(p) : fwd(p)),
       owns2: s.archetype === 'builder' ? ['adds rows to the shared `LEDGER.md` in the control folder (the only control file it writes)'] : [],
       firstTask: (s.firstTask ?? a.firstTask).map(x => fill(x)), area: s.area ?? a.routing,
@@ -74,9 +104,13 @@ export function build(plan, { dry = false } = {}) {
     };
   });
   const agentName = kind => `${pl}-${kind}`;
+  const sec = S.find(s => s.archetype === 'security');
+  V.SECURITY_GATE = sec
+    ? `Security gate: ${sec.title} gives GO, GO with notes or NO-GO for each push or deploy range (rule 5).`
+    : `Security gate: there is no Security session. Before every push or deploy you run the Security checklist yourself (\`${V.SKILL_DIR}/flow/templates/roles/security.extra.md\`, « The gate before push and deploy ») on that exact range, and you say « Security check by the Master (no Security session) » with the result. Once the project has a git remote, propose adding a Security session (\`/tekflow add security\`).`;
 
   // ---------- writer ----------
-  const written = [], conflicts = [], same = [];
+  const written = [], conflicts = [], same = [], merged = [];
   const noDate = t => t.replace(/\d{4}-\d{2}-\d{2}/g, 'DATE');
   function put(file, content) {
     file = path.resolve(file);
@@ -91,6 +125,29 @@ export function build(plan, { dry = false } = {}) {
     fs.writeFileSync(file, content);
   }
   const C = (...p) => path.join(controlAbs, ...p);
+
+  // tekflow.config.json is merged, never set aside: [track] or an earlier Tekflow may have written it.
+  // If [track] already has data in another folder, the config points [track] at it (trackDir) so nothing is lost
+  // and [track] reads this control folder's owner questions, ledger and rulings from now on.
+  function writeConfig() {
+    const file = path.join(root, 'tekflow.config.json');
+    let old = null;
+    if (fs.existsSync(file)) { try { old = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { old = undefined; } }
+    if (old === undefined || (old !== null && (typeof old !== 'object' || Array.isArray(old)))) {
+      put(file, JSON.stringify({ tool: 'tekflow', version: VERSION, controlDir: CONTROL, installed: ['flow'], installedOn: DATE }, null, 2) + '\n'); // unreadable: new version next to it
+      return;
+    }
+    old = old ?? {};
+    const trackCandidates = [old.trackDir, old.controlDir && `${fwd(old.controlDir).replace(/\/$/, '')}/track`, '_tekflow/track'].filter(Boolean);
+    const trackHere = trackCandidates.find(t => !path.isAbsolute(t) && !t.split('/').includes('..') && fs.existsSync(path.join(root, t, 'track.config.json')));
+    const installed = [...new Set([...(Array.isArray(old.installed) ? old.installed : []), ...(trackHere ? ['track'] : []), 'flow'])];
+    const next = { ...old, tool: 'tekflow', version: VERSION, controlDir: CONTROL, installed, installedOn: old.installedOn ?? DATE };
+    if (trackHere && trackHere !== `${CONTROL}/track`) next.trackDir = trackHere; else delete next.trackDir;
+    const text = JSON.stringify(next, null, 2) + '\n';
+    if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text) { same.push(file); return; }
+    (fs.existsSync(file) ? merged : written).push(file);
+    if (!dry) fs.writeFileSync(file, text);
+  }
   const bullets = xs => xs.length ? xs.map(x => `- ${x}`).join('\n') : '- none yet';
   const dayFileExists = dir => fs.existsSync(C(dir)) && fs.readdirSync(C(dir)).some(f => /^\d{4}-\d\d-\d\d\.md$/.test(f));
 
@@ -113,7 +170,7 @@ export function build(plan, { dry = false } = {}) {
   Object.assign(V, { SESSIONS_TABLE: sessionsTable, ROLES_SECTIONS: rolesSections, ROUTING_TABLE: routing, STATE_AREAS: stateAreas, ACTIVE_ROWS: activeRows, LEDGER_OWNER: ledgerOwner });
 
   // ---------- project pointer files ----------
-  put(path.join(root, 'tekflow.config.json'), JSON.stringify({ tool: 'tekflow', version: VERSION, controlDir: CONTROL, installed: ['flow'], installedOn: DATE }, null, 2) + '\n');
+  writeConfig();
   put(path.join(root, 'CLAUDE.md'), fill(T('root/CLAUDE.md')));
 
   // ---------- control files ----------
@@ -133,11 +190,14 @@ export function build(plan, { dry = false } = {}) {
   put(C('lab', 'trials', '.keep'), '');
   put(C('brain', 'technique', 'RULINGS.md'), fill(T('brain/RULINGS.md')));
   put(C('brain', 'creative', 'creative-compass.md'), fill(T('brain/creative-compass.md')));
-  put(C('HOW-IT-WORKS.md'), fs.readFileSync(path.join(FLOW, 'guide', 'HOW-IT-WORKS.md'), 'utf8').replace(/<Prefix>/g, P));
+  put(C('HOW-IT-WORKS.md'), fill(fs.readFileSync(path.join(FLOW, 'guide', 'HOW-IT-WORKS.md'), 'utf8').replace(/<Prefix>/g, P)));
   put(C('sweep.mjs'), fs.readFileSync(path.join(HERE, 'sweep.mjs'), 'utf8'));
   put(C('recover-check.mjs'), fs.readFileSync(path.join(HERE, 'recover-check.mjs'), 'utf8'));
   // owner check station and the opt-in hooks (copied, NOT switched on: optin.mjs does that on the owner's yes)
-  for (const f of ['server.mjs', 'index.html', 'config.json', 'criteria.json', 'items.json', 'README.md']) put(C('check-station', f), fill(T(`check-station/${f}`)));
+  for (const f of ['server.mjs', 'index.html', 'criteria.json', 'items.json', 'README.md']) put(C('check-station', f), fill(T(`check-station/${f}`)));
+  const csConfig = JSON.parse(T('check-station/config.json'));
+  csConfig.title = `${plan.project} check station`; // written as JSON, so any project name stays valid
+  put(C('check-station', 'config.json'), JSON.stringify(csConfig, null, 2) + '\n');
   put(C('check-station', 'verdicts', '.keep'), '');
   put(C('hooks', 'pre-commit'), T('hooks/pre-commit'));
   for (const f of ['trigger.mjs', 'undo.mjs', 'cards.json', 'README.md']) put(C('hooks', 'skills-triggering', f), fill(T(`hooks/skills-triggering/${f}`)));
@@ -190,7 +250,7 @@ export function build(plan, { dry = false } = {}) {
       `Follow the shared rules in \`${CONTROL}/RULES.md\`; they win over this file. Stay inside the area of the session that called you (\`${CONTROL}/ROLES.md\`). Never push, deploy, publish, delete, install, or message other sessions. Report back: what you did, what you checked, what is not checked.`, '',
     ].join('\n'));
   }
-  return { written, conflicts, same, sessions: S, control: CONTROL, root };
+  return { written, conflicts, same, merged, sessions: S, control: CONTROL, root };
 }
 
 function main() {
@@ -202,11 +262,11 @@ function main() {
   try { plan = JSON.parse(fs.readFileSync(planPath, 'utf8')); } catch (e) { console.error(`Cannot read the plan ${planPath}: ${e.message}`); process.exit(1); }
   let res;
   try { res = build(plan, { dry }); } catch (e) { console.error(e.message); process.exit(1); }
-  const { written, conflicts, same, sessions: S, control, root } = res;
+  const { written, conflicts, same, merged, sessions: S, control, root } = res;
   const fwd = p => String(p).replace(/\\/g, '/');
   const byFolder = {};
   for (const f of written) { const k = fwd(path.relative(root, path.dirname(f))) || '.'; byFolder[k] = (byFolder[k] ?? 0) + 1; }
-  console.log(`${dry ? '[dry run] ' : ''}Tekflow ${VERSION} built for ${plan.project}: ${written.length} new files, ${same.length} unchanged, ${conflicts.length} kept (new version written next to them).`);
+  console.log(`${dry ? '[dry run] ' : ''}Tekflow ${VERSION} built for ${plan.project}: ${written.length} new files, ${same.length} unchanged, ${merged.length} merged (tekflow.config.json), ${conflicts.length} kept (new version written next to them).`);
   for (const [k, n] of Object.entries(byFolder)) console.log(`  ${k}/  ${n} file${n > 1 ? 's' : ''}`);
   if (conflicts.length) console.log(`\nYou already had these files, so they were left alone; the new version is next to each (compare, then keep one):\n${conflicts.map(f => '  ' + fwd(path.relative(root, f))).join('\n')}`);
   const todoFiles = dry ? [] : [...written, ...same].filter(f => !f.endsWith('.keep') && /\.(md|json)$/.test(f) && fs.existsSync(f)).map(f => [f, fs.readFileSync(f, 'utf8').split('\n').map((l, n) => /TODO\((owner|master|creative)\)/.test(l) ? n + 1 : 0).filter(Boolean)]).filter(([, ls]) => ls.length);

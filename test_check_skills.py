@@ -1,5 +1,5 @@
-"""Tests for check_skills.py. Run: py -3 test_check_skills.py"""
-import json, subprocess, sys, tempfile, unittest
+"""Tests for check_skills.py. Run: python3 test_check_skills.py (Windows: py -3)"""
+import json, os, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 H = Path(__file__).resolve().parent
@@ -38,6 +38,23 @@ class Find(unittest.TestCase):
         self.assertEqual(out.returncode, 0)
         self.assertIn("missing", out.stdout)
         self.assertIn("never downloads", out.stdout)
+
+    def test_claude_config_dir_is_honoured(self):
+        cfg = Path(tempfile.mkdtemp())
+        mk(cfg / "skills" / "humanizer" / "SKILL.md")
+        old = os.environ.get("CLAUDE_CONFIG_DIR")
+        os.environ["CLAUDE_CONFIG_DIR"] = str(cfg)
+        try:
+            self.assertIn("user", check_skills.find_skill("humanizer", self.home, self.proj))
+        finally:
+            if old is None:
+                del os.environ["CLAUDE_CONFIG_DIR"]
+            else:
+                os.environ["CLAUDE_CONFIG_DIR"] = old
+
+    def test_listed_without_a_value_does_not_crash(self):
+        out = subprocess.run([sys.executable, str(H / "check_skills.py"), "--home", str(self.home), "--listed"], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(out.returncode, 0, out.stderr)
 
 
 if __name__ == "__main__":

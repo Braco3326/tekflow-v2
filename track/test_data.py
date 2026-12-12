@@ -1,6 +1,6 @@
 """Check a project's [track] data: rebuilds page/data.json and checks every field page/index.html reads.
 
-Run:  py -3 test_data.py <track folder>      (for example: _tekflow/track)
+Run:  python3 test_data.py <track folder>   (Windows: py -3)      (for example: _tekflow/track)
 Fails, naming the line, when a TIMELINE.md line has no short label (add it to narrative.json « timelineShort »).
 """
 import json, re, sys, unittest

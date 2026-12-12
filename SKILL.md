@@ -1,6 +1,6 @@
 ---
 name: tekflow
-description: Use when someone types /tekflow, [track], [Auto], [Checked] or tekeco; when they want several Claude sessions run on one project by a coordinating Master; when they ask what their AI setup costs or why limits run out; when they want one page showing where the project stands; or when the project has a tekflow.config.json, a _tekflow folder or an older Master/control folder.
+description: Use when someone types /tekflow, [track], [Auto], [Checked] or tekeco; when they want several Claude sessions run on one project by a coordinating Master; when they ask what their AI setup costs or why limits run out; when they want one page showing where the project stands; or when the project has a tekflow.config.json, a _tekflow folder or an older Master/control folder. It bundles tekeco (the cost and workflow audit), so a separate tekeco skill is not needed.
 ---
 
 # Tekflow
@@ -9,10 +9,12 @@ One skill, three features: **Tekflow** (a Master session coordinates specialised
 
 ## Every time
 - Install line: this folder belongs in `<project>/.claude/skills/tekflow/`. On first use say « Tekflow <VERSION> found in <this folder> ».
-- Run `node "<this folder>/scripts/preflight.mjs"` once per session. If `node` itself is not found, say plainly: « Node.js is missing; install it from nodejs.org, then start a new session. »
+- Run `node "<this folder>/scripts/preflight.mjs"` once per session. If `node` itself is not found, say plainly: « Node.js is missing; install it from nodejs.org, then start a new session. » Preflight prints the Python command for this machine (`python3`, or `py -3` on Windows): use it wherever these files write `python3`.
+- Pass JSON to scripts through files (`--answers-file`, `--usage-file`), not inline: inline JSON quoting breaks in PowerShell and cmd.
 - Safety: read-only until the owner's yes; never open personal or credential files (names only); never print secrets; no push, deploy, delete, payment, download, install or session start without the owner's own words; the owner's words are quoted exactly or left out.
 
-## First use (no `tekflow.config.json` and no control folder in the project root)
+## First use (the Tekflow system is not installed: no `<control>/MASTER-PROMPT.md`, and `tekflow.config.json` is missing or does not list `"flow"` in `installed`)
+A `_tekflow/track/` folder made by [track] alone does not count: the project is still on first use for options 1 and 2.
 Write nothing. Explain in about ten lines, in simple words, then offer the three options in this order, each with its example, and wait for the owner's pick:
 
 1. **Tekflow: implant the system.** I scan the project (read-only) and propose a small team of sessions: a Master that sees everything, two advisers (technique, creative), a Lab for new skills, and builders only where the project needs them, with shared rules. Nothing is built before your yes. *Example: « 1 » → a one-page proposal: 6 sessions, their jobs, 6 rules, 4 questions for you.*
@@ -34,15 +36,15 @@ Recommended order: 1, then 2, then 3 when you want the page. If the scan finds a
 | `/tekflow skills` | list + check of the skills Tekflow uses | `REQUIRED-SKILLS.md` |
 | `/tekflow opt-ins` | offer connector deny rules, commit path check, Skills Triggering | `flow/reference/opt-ins.md` |
 | `/tekflow guide` | explain in short | `GUIDE.md` |
-| [Auto], « stop », [Checked], [Mdeploy] | modes and protocols | `flow/reference/protocols.md` |
+| [Auto], « stop », [Checked], [New tool] | modes and protocols | `flow/reference/protocols.md` |
 
 ## Files
 | Path | What |
 |---|---|
 | `GUIDE.md` | the owner's guide: each feature, how to use it, why it matters |
 | `flow/` | the system: `INSTALL.md`, `guide/HOW-IT-WORKS.md`, `reference/` (rules v2.0, protocols, roles, proposal + plan.json, opt-ins), `scripts/` (scan, scaffold, sweep, opt-ins, recovery), `templates/` |
-| `tekeco/` | the audit recipe (bundled unchanged) and `START-LINE.md` |
+| `tekeco/` | the audit recipe (bundled; one note added for the Tekflow case) and `START-LINE.md` |
 | `track/` | `track.py`, `build_data.py`, the page, tests, `README.md` |
 | `check_skills.py`, `REQUIRED-SKILLS.md` | the skills check |
 | `scripts/preflight.mjs` | node, python, git check |
-| `VERSION`, `CHANGELOG.md` | version 2.0.0 and what changed |
+| `VERSION`, `CHANGELOG.md` | the version and what changed |

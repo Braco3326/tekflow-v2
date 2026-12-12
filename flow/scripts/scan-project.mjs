@@ -9,7 +9,8 @@ import { pathToFileURL } from 'node:url';
 
 const MAX_FILES = 60000;
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next', '.nuxt', '.svelte-kit', '.cache', 'coverage', '.venv', 'venv', '__pycache__', 'target', '.turbo', '.vercel', '.wrangler', 'Library', 'Temp', 'obj', '.idea', '.vs']);
-const CRED_RE = /(^\.env(\..*)?$|credentials?.*\.json$|\.pem$|\.key$|\.p12$|\.pfx$|id_rsa|secrets?\.(json|ya?ml|toml)$|service[-_]?account.*\.json$)/i;
+const CRED_RE = /(^\.env(\..*)?$|credentials?.*\.json$|^credentials$|\.pem$|\.key$|\.p12$|\.pfx$|^id_(rsa|dsa|ecdsa|ed25519)(\.|$)|^\.(npmrc|netrc|pypirc|git-credentials)$|\.tfvars(\.json)?$|\.jks$|\.keystore$|^tokens?([-_.].*)?\.json$|secrets?\.(json|ya?ml|toml)$|service[-_]?account.*\.json$)/i;
+const CRED_DOT_DIRS = new Set(['.aws', '.ssh', '.docker', '.kube', '.gnupg', '.azure', '.gcloud']);
 const PERSONAL_RE = /^(personal|private|cv|resume|passport|identity|bank|tax|salary|journal|diary)([-_ .].*)?$/i; // whole-word start only
 const PERSONAL_DIR_RE = /^(personal|private|cv|resume|journal|diary)([-_ .].*)?$/i;
 const EXT_GROUPS = {
@@ -32,10 +33,16 @@ export function detectControlSystem(root) {
   const evidence = [];
   let cfg = null;
   try { cfg = JSON.parse(fs.readFileSync(path.join(root, 'tekflow.config.json'), 'utf8')); evidence.push('tekflow.config.json'); } catch {}
-  if (cfg?.controlDir && fs.existsSync(path.resolve(root, cfg.controlDir))) {
+  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) cfg = null;
+  // The Tekflow system counts as installed only when the config says "flow" or a master prompt is there.
+  // A config or a _tekflow folder made by [track] alone is still first use for the system.
+  const flowInstalled = Array.isArray(cfg?.installed) && cfg.installed.includes('flow');
+  if (cfg?.controlDir && fs.existsSync(path.resolve(root, cfg.controlDir)) && (flowInstalled || fs.existsSync(path.resolve(root, cfg.controlDir, 'MASTER-PROMPT.md')))) {
     return { kind: 'tekflow', controlDir: toRel(root, path.resolve(root, cfg.controlDir)), evidence, version: cfg.version ?? null };
   }
-  if (fs.existsSync(path.join(root, '_tekflow'))) return { kind: 'tekflow', controlDir: '_tekflow', evidence: [...evidence, '_tekflow/'], version: cfg?.version ?? null };
+  if (fs.existsSync(path.join(root, '_tekflow', 'MASTER-PROMPT.md'))) return { kind: 'tekflow', controlDir: '_tekflow', evidence: [...evidence, '_tekflow/MASTER-PROMPT.md'], version: cfg?.version ?? null };
+  const trackOnly = ['_tekflow/track', cfg?.controlDir && `${cfg.controlDir}/track`, cfg?.trackDir].filter(Boolean).find(t => fs.existsSync(path.resolve(root, t, 'track.config.json')));
+  if (trackOnly) evidence.push(`${String(trackOnly).replace(/\\/g, '/')}/ ([track] only)`);
   // older systems: a folder holding several control files, or a master prompt anywhere (3 levels)
   let best = null;
   const visit = (dir, depth) => {
@@ -89,6 +96,10 @@ export function scanProject(rootIn, opts = {}) {
         if (MARKERS.includes(e.name)) addMarker(e.name, p);
         if (PERSONAL_DIR_RE.test(e.name)) { personalNames.push(rel(p) + '/'); continue; } // never descend into personal-looking folders
         if (/^_?archived?$/i.test(e.name)) { archivedDirs.push(rel(p) + '/'); continue; } // old work: noted, not counted
+        if (CRED_DOT_DIRS.has(e.name)) { // never walked; only credential-looking file NAMES one level down are listed
+          try { for (const f of fs.readdirSync(p, { withFileTypes: true })) if (f.isFile() && CRED_RE.test(f.name)) riskyNames.push(rel(path.join(p, f.name))); } catch {}
+          continue;
+        }
         if (SKIP_DIRS.has(e.name) || (e.name.startsWith('.') && e.name !== '.github' && e.name !== '.claude')) continue;
         if (depth === 0) topDirs[e.name] = 0;
         if (depth < MAX_DEPTH) walk(p, depth + 1);
@@ -168,7 +179,7 @@ export function scanProject(rootIn, opts = {}) {
   if (counts.code > 10 || interactive) proposed.push({ archetype: 'builder', why: `${counts.code} code files; ${frameworks.join(', ') || 'no framework detected'}` });
   if (siteLike && interactive && (marker['_redirects'] || counts.web > 20)) proposed.push({ archetype: 'website', why: `public site pages next to the app (${counts.web} html/css files${deploy.length ? `, deploy: ${deploy.join(', ')}` : ''})`, confidence: 'medium' });
   if (backend.length || auth) proposed.push({ archetype: 'data', why: `backend: ${backend.join(', ') || 'auth library'}${auth ? ', accounts/auth' : ''}${payments ? ', payments' : ''}` });
-  if (anyRemote || deploy.length || backend.length || payments) proposed.push({ archetype: 'security', why: `${anyRemote ? 'git remotes, ' : ''}${deploy.length ? `deploys (${deploy.join(', ')}), ` : ''}${backend.length ? 'database, ' : ''}${riskyNames.length ? `${riskyNames.length} credential-looking file names` : ''}`.replace(/, $/, '') });
+  if (anyRemote || deploy.length || backend.length || payments) proposed.push({ archetype: 'security', ...(anyRemote ? { required: true } : {}), why: `${anyRemote ? 'required: a git remote exists, and rule 5 needs a Security GO before every push (or the owner chooses that the Master runs the Security checklist itself); ' : ''}` + `${anyRemote ? 'git remotes, ' : ''}${deploy.length ? `deploys (${deploy.join(', ')}), ` : ''}${backend.length ? 'database, ' : ''}${riskyNames.length ? `${riskyNames.length} credential-looking file names` : ''}`.replace(/, $/, '') });
   if (interactive) proposed.push({ archetype: 'player', why: `interactive product (${[...frameworks.filter(f => f !== 'vite'), ...(plainWebApp ? ['plain HTML+JS app'] : [])].join(', ')})` });
   if (counts.three_d > 5 || counts.image > 300 || counts.audio > 50) proposed.push({ archetype: 'assets', why: `${counts.three_d} 3D, ${counts.image} image, ${counts.audio} audio files` });
   if (counts.three_d > 20) proposed.push({ archetype: 'verify', why: 'many 3D assets: the owner may want a quick check page', confidence: 'low' });
@@ -209,7 +220,7 @@ function main() {
   const c = result.controlSystem;
   lines.push(`Control system: ${c.kind}${c.controlDir ? ` at ${c.controlDir}` : ''}${c.kind === 'older-master' ? ' (upgrade mode: propose only missing pieces)' : ''}${result.firstUse ? ' (first use)' : ''}`);
   lines.push('Proposed sessions (a first guess from file names: confirm with the README before proposing):');
-  for (const p of proposed) lines.push(`  - ${p.archetype}: ${p.why}${p.confidence ? ` [${p.confidence}]` : ''} (model: ${p.model})`);
+  for (const p of proposed) lines.push(`  - ${p.archetype}${p.required ? ' [required]' : ''}: ${p.why}${p.confidence ? ` [${p.confidence}]` : ''} (model: ${p.model})`);
   console.log(lines.join('\n'));
   if (outFile) { fs.writeFileSync(outFile, JSON.stringify(result, null, 2)); console.log(`\nJSON: ${outFile}`); }
 }

@@ -45,6 +45,16 @@ export function installPreCommit(repoRoot, { yes = false } = {}) {
   try { hooksDir = execFileSync('git', ['-C', repoRoot, 'rev-parse', '--git-path', 'hooks'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); }
   catch { throw new Error(`${repoRoot} is not a git repository: the commit check needs git.`); }
   hooksDir = path.resolve(repoRoot, hooksDir);
+  // core.hooksPath: git runs hooks from there, not from .git/hooks. Inside this repository: write there.
+  // Outside it (a folder shared by other repositories): refuse, so other projects are not changed.
+  const gitq = (...a) => { try { return execFileSync('git', ['-C', repoRoot, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
+  const hooksPath = gitq('config', '--get', 'core.hooksPath');
+  if (hooksPath) {
+    const top = path.resolve(gitq('rev-parse', '--show-toplevel') || repoRoot);
+    const gitDir = path.resolve(repoRoot, gitq('rev-parse', '--git-common-dir') || '.git');
+    const inside = d => { const r = path.relative(d, hooksDir); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
+    if (!inside(top) && !inside(gitDir)) throw new Error(`core.hooksPath points outside this repository (${hooksDir}): a hook there would run for other repositories too, so Tekflow will not write it. Add the lines of ${path.join(TEMPLATES, 'hooks', 'pre-commit')} to that hook yourself, or remove core.hooksPath for this repository.`);
+  }
   const target = path.join(hooksDir, 'pre-commit');
   const kept = fs.existsSync(target);
   const file = kept ? target + '.tekflow-new' : target;
@@ -52,14 +62,23 @@ export function installPreCommit(repoRoot, { yes = false } = {}) {
   fs.mkdirSync(hooksDir, { recursive: true });
   fs.copyFileSync(path.join(TEMPLATES, 'hooks', 'pre-commit'), file);
   try { fs.chmodSync(file, 0o755); } catch {}
-  return { file, wrote: true, kept, message: kept ? `You already had a pre-commit hook; it was left alone. The Tekflow check is at ${file}: add its lines to yours.` : `Installed ${file}. Commits that add a machine path are now refused (all worktrees of this repository).` };
+  const where = hooksPath ? ` (this repository's core.hooksPath folder)` : '';
+  return { file, wrote: true, kept, message: kept ? `You already had a pre-commit hook; it was left alone. The Tekflow check is at ${file}${where}: add its lines to yours.` : `Installed ${file}${where}. Commits that add a machine path are now refused (all worktrees of this repository).` };
+}
+
+// The hook command is run by Claude Code through the system shell: on Windows that may be cmd.exe or PowerShell,
+// where "$CLAUDE_PROJECT_DIR" is not expanded. So node itself finds the project folder (CLAUDE_PROJECT_DIR, else the
+// working directory) and loads the hook: no Git Bash needed, same command on every system.
+export function hookCommand(rel) {
+  return `node -e "const p=require('path'),u=require('url');import(u.pathToFileURL(p.join(process.env.CLAUDE_PROJECT_DIR||process.cwd(),'${rel}/hooks/skills-triggering/trigger.mjs')).href).then(m=>m.run()).catch(()=>{})"`;
 }
 
 export function installSkillsTriggering(projectRoot, controlDir, { yes = false, home } = {}) {
   const file = projectSettings(projectRoot, home);
   const rel = String(controlDir).replace(/\\/g, '/').replace(/\/$/, '');
   if (path.isAbsolute(rel) || rel.includes('..')) throw new Error('Give the control folder relative to the project root (for example _tekflow).');
-  const command = `node "$CLAUDE_PROJECT_DIR/${rel}/hooks/skills-triggering/trigger.mjs"`;
+  if (!/^[\w. /-]+$/.test(rel)) throw new Error('The control folder name may hold only letters, digits, spaces, dots, dashes, underscores and slashes.');
+  const command = hookCommand(rel);
   const s = readJson(file);
   const list = s.hooks?.UserPromptSubmit ?? [];
   const present = list.some(g => (g.hooks ?? []).some(h => String(h.command).includes('skills-triggering/trigger.mjs')));

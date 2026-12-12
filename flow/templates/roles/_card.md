@@ -17,7 +17,7 @@ Use them for focused sub-tasks. A helper that did not write the work reviews it 
 
 ## 5. Skills
 {{SKILLS}}
-New skills come through 🧪 Lab only. Announce the first use of any outside skill: « [external-SKILL] <name> is being used ».
+New skills come through 🧪 Lab only. Announce the first use of any outside skill: « Outside skill in use: <name> ».
 
 ## 6. Where you write
 {{FOLDER}}

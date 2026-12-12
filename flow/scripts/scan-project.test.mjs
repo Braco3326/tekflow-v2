@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { scanProject, detectControlSystem } from './scan-project.mjs';
+import { execFileSync } from 'node:child_process';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'tf-scan-'));
 const put = (root, rel, text = '') => { const f = path.join(root, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
@@ -50,4 +51,32 @@ test('scan is read-only and lists credential files by name only', () => {
 test('every proposed session carries a model hint', () => {
   const r = tmp(); put(r, 'README.md', '# hi');
   for (const p of scanProject(r).proposed) assert.match(p.model, /^(strongest|balanced|fast)$/);
+});
+
+test('[track] alone is not an installed Tekflow: still first use', () => {
+  const r = tmp(); put(r, 'tekflow.config.json', '{"tool":"tekflow","controlDir":"_tekflow","installed":["track"]}'); put(r, '_tekflow/track/track.config.json', '{}');
+  assert.equal(detectControlSystem(r).kind, 'none');
+  assert.equal(scanProject(r).firstUse, true);
+  const r2 = tmp(); put(r2, '_tekflow/track/track.config.json', '{}');
+  assert.equal(detectControlSystem(r2).kind, 'none');
+});
+
+test('installed "flow" makes it a Tekflow even before the master prompt is read', () => {
+  const r = tmp(); put(r, 'ops/STATE.md', '#'); put(r, 'tekflow.config.json', '{"controlDir":"ops","installed":["track","flow"]}');
+  assert.equal(detectControlSystem(r).kind, 'tekflow');
+});
+
+test('more credential-looking names are listed, never opened', () => {
+  const r = tmp();
+  const names = ['id_ed25519', 'id_ecdsa', 'id_dsa', '.npmrc', '.netrc', '.pypirc', '.aws/credentials', 'prod.tfvars', 'release.jks', 'app.keystore', 'token.json', 'tokens-old.json', 'cert.p12', 'cert.pfx', '.git-credentials'];
+  for (const n of names) put(r, n, 'x');
+  const s = scanProject(r);
+  for (const n of names) assert.ok(s.riskyFileNames.includes(n), n);
+});
+
+test('a git remote makes Security required', () => {
+  const r = tmp(); put(r, 'README.md', '# hi');
+  execFileSync('git', ['-C', r, 'init', '-q']); execFileSync('git', ['-C', r, 'remote', 'add', 'origin', 'https://example.com/x.git']);
+  const sec = scanProject(r).proposed.find(p => p.archetype === 'security');
+  assert.ok(sec && sec.required === true);
 });

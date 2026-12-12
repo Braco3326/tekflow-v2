@@ -3,8 +3,9 @@
 Tekflow works without them; each one makes a step better. Check what is installed (reads folders only, never downloads):
 
 ```
-py -3 check_skills.py --project <project root> --listed <skills the session sees in its own skill list>
+python3 .claude/skills/tekflow/check_skills.py --project . --listed <skills the session sees in its own skill list>
 ```
+Run it from the project root. On Windows use `py -3` instead of `python3` (preflight prints the right command). The Claude folder is `$CLAUDE_CONFIG_DIR` when set, else `~/.claude`.
 
 | Skill | What it adds to Tekflow | Used by |
 |---|---|---|
