@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.0.2
+- [track]: « Where each session stopped »: one lane per work session on a shared date axis; click a lane for its road (requests, steps, where it stopped, what is not ticked off, what it asks you). Read from local chat files only, incrementally, private sessions skipped before reading; unanswered session questions join the waiting list. New `track/sessions_road.py` + `test_sessions_road.py`. Messages passed on by other sessions (`turnOrigin` peer, host_synthetic, sdk) and side-session events are no longer taken as the owner's words in `private/quotes.json`.
+
 ## 2.0.1
 Fixes from an independent deep scan.
 

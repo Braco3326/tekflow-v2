@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Track</title>
-<meta name="claude:search" content="A private project status page that reads its figures from a data file. It shows how many decisions wait on the owner, a field of dots for progress, a scrollable road of dated events, near-finished work and plan usage.">
+<meta name="claude:search" content="A private project status page that reads its figures from a data file. It shows how many decisions wait on the owner, a field of dots for progress, a scrollable road of dated events, near-finished work, plan usage, and one lane per work session showing where it stopped.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet">
@@ -151,6 +151,89 @@ details.more[open] .cols{animation:swap .24s var(--out) both}
 .fail{padding:96px 0;max-width:34em}
 .fail h1{font-size:2rem;letter-spacing:-.02em;line-height:1.15}
 .fail p{color:var(--soft);margin-top:12px}
+
+/* sessions: one lane per session on a shared date axis, then the open session's road */
+.ss{margin-top:76px}
+.ss-sub{color:var(--soft);margin-top:6px;max-width:40em;text-wrap:pretty}
+.lanes{--name:250px;margin-top:6px}
+.axis{position:relative;height:22px;margin:22px 0 0 var(--name);font-size:.8rem;color:var(--soft)}
+.axis span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+.axis span:first-child{transform:none}.axis span:last-child{transform:translateX(-100%)}
+.sl{all:unset;box-sizing:border-box;display:grid;grid-template-columns:var(--name) minmax(0,1fr);align-items:center;width:100%;min-height:44px;cursor:pointer;border-radius:3px;-webkit-tap-highlight-color:transparent;transition:transform .16s var(--out)}
+.sl .nm{font-weight:500;font-size:.98rem;line-height:1.2;padding-right:16px;min-width:0;transition:color .18s}
+.sl .nm>.t{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sl .nm small{display:block;font-weight:400;font-size:.8rem;color:var(--soft);margin-top:1px}
+.sl .nm small b{font-weight:500;color:var(--plum)}
+.sl .tr{position:relative;height:44px}
+.sl .ln{position:absolute;top:21px;height:2px;border-radius:2px;background:var(--road);transform-origin:left}
+.sl.quiet .ln{background:repeating-linear-gradient(90deg,var(--road) 0 6px,transparent 6px 11px)}
+.bd{position:absolute;top:16px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--bg);box-shadow:inset 0 0 0 1.5px var(--soft);transition:transform .16s var(--out)}
+.bd.done{background:var(--ink);box-shadow:none}
+.bd.open{background:linear-gradient(90deg,var(--plum) 50%,var(--bg) 50%);box-shadow:inset 0 0 0 1.5px var(--plum)}
+.bd.hot{transform:scale(1.45)}
+.sl .end{position:absolute;top:13px;width:18px;height:18px;margin-left:-9px;border-radius:50%;border:1.5px solid var(--plum)}
+.sl .end::after{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--plum)}
+.sl .mini{display:none;gap:4px;flex-wrap:wrap;margin-top:8px}
+.sl .mini .bd{position:static;margin:0;width:10px;height:10px}
+.sl:hover .nm>.t,.sl[aria-expanded="true"] .nm>.t{color:var(--plum)}
+.sl:active{transform:scale(.995)}
+.sl:focus-visible{outline:2px solid var(--plum);outline-offset:3px}
+.readout{min-height:2.8em;color:var(--soft);font-size:.92rem;margin-top:12px;max-width:52em}
+.readout b{color:var(--ink);font-weight:500}
+.unmatched{color:var(--soft);font-size:.86rem;margin-top:4px}
+.sd{margin-top:18px;border-top:1px solid var(--ink);padding-top:18px}
+.sd[hidden]{display:none}
+.sd-h{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline}
+.sd-h h3{font-weight:500;font-size:1.45rem;letter-spacing:-.015em;margin:0;line-height:1.2}
+.sd-h span{color:var(--soft);font-size:.92rem}
+.sd-sc{margin-top:18px;cursor:auto}
+.sd-lane{position:relative;display:flex;align-items:flex-end;width:max-content;padding:0 48px 0 4px;min-height:160px}
+.sd-lane svg.road{position:absolute;left:0;bottom:24px;height:50px;width:100%;overflow:visible;pointer-events:none}
+.ms{all:unset;box-sizing:border-box;flex:none;width:214px;padding:0 20px 70px 0;position:relative;cursor:pointer;min-height:44px;-webkit-tap-highlight-color:transparent;transition:transform .16s var(--out)}
+div.ms{cursor:default}
+.ms .when{display:block;font-size:.8rem;color:var(--soft)}
+.ms .lb{display:block;font-weight:500;font-size:.98rem;line-height:1.25;margin-top:2px;text-decoration:underline;text-decoration-color:transparent;text-decoration-thickness:1.5px;text-underline-offset:4px;transition:text-decoration-color .18s}
+.ms .who{display:block;font:italic 400 1.02rem/1.3 "Instrument Serif",Georgia,serif;color:var(--soft);margin-top:4px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ms .who.relay{font:400 .82rem/1.35 "Instrument Sans",system-ui,sans-serif}
+.ms .prog{display:block;font-size:.8rem;color:var(--soft);margin-top:6px}
+.steps{display:flex;flex-wrap:wrap;gap:3px;margin-top:6px;max-width:184px}
+.steps i{width:7px;height:7px;border-radius:50%;box-shadow:inset 0 0 0 1.2px var(--soft)}
+.steps i.c{background:var(--ink);box-shadow:none}
+.steps i.i{background:linear-gradient(90deg,var(--plum) 50%,transparent 50%);box-shadow:inset 0 0 0 1.2px var(--plum)}
+.steps i.d{height:1.5px;margin-top:3px;border-radius:1px;background:var(--faint);box-shadow:none}
+.ms .bd{top:auto;bottom:43px;left:6px}
+.ms:hover .lb,.ms[aria-pressed="true"] .lb{text-decoration-color:var(--plum)}
+.ms:hover .bd{transform:scale(1.3)}
+.ms:active{transform:scale(.97)}
+.ms:focus-visible{outline:2px solid var(--plum);outline-offset:3px;border-radius:3px}
+.stop{flex:none;width:250px;padding:0 0 70px 0;position:relative}
+.stop b{display:block;color:var(--plum);font-weight:600}
+.stop p{font-size:.94rem;margin-top:4px;text-wrap:pretty}
+.stop .when{font-size:.8rem;color:var(--soft);margin-top:2px}
+.stop i{position:absolute;left:0;bottom:39px;width:20px;height:20px;border-radius:50%;background:var(--plum);box-shadow:0 0 0 5px var(--bg),0 0 0 6.5px var(--plum)}
+.sd-info{margin-top:8px;max-width:46em;min-height:120px}
+.sd-info .t-list{margin-top:8px;display:grid;gap:4px}
+.sd-info .t-list li{display:grid;grid-template-columns:112px 1fr;gap:12px;font-size:.94rem;border-bottom:1px solid var(--hair);padding:4px 0}
+.sd-info .t-list li span{color:var(--soft);font-size:.84rem}
+.sd-info .t-list li.dropped{color:var(--soft)}
+.sd-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 56px;margin-top:28px}
+.sd-cols h4{font-weight:500;font-size:1rem;color:var(--plum);margin:0 0 6px;padding-bottom:8px;border-bottom:1px solid var(--ink)}
+.sd-cols li{padding:6px 0;border-bottom:1px solid var(--hair);text-wrap:pretty}
+.sd-cols .note{color:var(--soft);font-size:.86rem;margin-top:8px}
+.motion .sl .ln{animation:grow .6s var(--out) both;animation-delay:var(--d,0ms)}
+.motion .sl .tr .bd,.motion .sl .end{animation:fade .35s var(--out) both;animation-delay:calc(var(--d,0ms) + 260ms)}
+@keyframes grow{from{transform:scaleX(0)}}
+@keyframes fade{from{opacity:0}}
+@media (max-width:719px){
+  .lanes .sl{grid-template-columns:1fr;padding:10px 0;border-bottom:1px solid var(--hair)}
+  .sl .tr,.axis{display:none}
+  .sl .mini{display:flex}
+  .sl .nm>.t{white-space:normal}
+  .sd-cols{grid-template-columns:1fr}
+  .sd-info .t-list li{grid-template-columns:84px 1fr;gap:10px}
+  .ms{width:190px}
+  .stop{width:220px}
+}
 
 /* motion, only when the reader has not asked for less */
 .motion .ev,.motion .rest,.motion .day,.motion .gap span,.motion .stem{animation:rise .5s var(--out) both;animation-delay:var(--d,0ms)}
@@ -331,6 +414,8 @@ function render(D){
   var first=stops.length-1;while(first>0&&stops[first-1].col===stops[first].col)first--;
   if(stops.length){pin(first,true);detail.textContent="";stops[first].nodes().forEach(function(nd){if(nd)detail.appendChild(nd);});}
 
+  renderSessions(D,app);
+
   /* waiting, nearly there */
   var list=h("div",{}),pane=h("aside",{class:"pane","aria-live":"polite"}),rows=[],open=-1;
   function askedLine(q){
@@ -393,6 +478,141 @@ function render(D){
       (D.sources||[]).length?h("div",{class:"wide"},h("h3",{text:"Where the numbers come from"}),ul(D.sources.map(function(s){return h("li",{},h("b",{text:s.figure+": "}),s.from);}))):null));
   app.appendChild(h("div",{class:"w"},h("footer",{class:"tail"},use,stale.length?h("p",{class:"stale",text:"May be out of date: "+stale.join(", ")+"."}):null,more)));
 }
+/* sessions: one lane per session on a shared date axis; click a lane to open that session's road */
+function renderSessions(D,app){
+  var S=D.sessions||[];if(!S.length)return;
+  var info=D.sessionsInfo||{},narrow=window.matchMedia("(max-width: 719px)");
+  var STATE={done:"finished",open:"still open","set-aside":"set aside"};
+  var STEP={completed:"done",in_progress:"working on it",pending:"not started",dropped:"replaced"};
+  var t1=Date.now(),t0=t1;
+  function ms(s){var t=Date.parse(s);return isNaN(t)?null:t;}
+  S.forEach(function(s){(s.missions||[]).forEach(function(m){var t=ms(m.startAt);if(t!=null&&t<t0)t0=t;});(s.stops||[]).forEach(function(x){var t=ms(x.at);if(t!=null&&t<t0)t0=t;});});
+  t0-=864e5/2;var span=Math.max(864e5,t1-t0);
+  function X(s){var t=ms(s);if(t==null)t=t1;return Math.max(0,Math.min(100,(t-t0)/span*100));}
+  function when(s){var t=ms(s);if(t==null)return "";var d=new Date(t);return d.getDate()+" "+MONTHS[d.getMonth()].slice(0,3);}
+  function prog(m){return m.total?m.done+" of "+m.total+" steps ticked":"no steps";}
+  function lastAt(s){var st=when((s.stoppedHere||{}).at||s.lastAt),seen=when(s.lastAt);
+    return (s.paused?"quiet since "+when(s.pausedSince):s.older?"older chat, fewer details":"stopped "+st)+(!s.paused&&seen&&seen!==st?" · seen "+seen:"");}
+
+  var sec=h("section",{class:"ss","aria-labelledby":"ss-h"});
+  sec.appendChild(h("h2",{id:"ss-h",text:"Where each session stopped"}));
+  sec.appendChild(h("p",{class:"ss-sub",text:"One line per session, newest first. Each dot is one request: full when it is finished, half while it is open, empty when a newer request pushed it aside."}));
+  var lanes=h("div",{class:"lanes"}),axis=h("div",{class:"axis","aria-hidden":"true"});
+  [0,.5,1].forEach(function(f){axis.appendChild(h("span",{style:"left:"+(f*100)+"%",text:f===1?"today":when(new Date(t0+f*span).toISOString())}));});
+  lanes.appendChild(axis);
+  var list=h("ul",{});lanes.appendChild(list);
+  var hint=canHover?"Point at a dot to read it. Click a line to open that session's road.":"Tap a session to open its road.";
+  var readout=h("p",{class:"readout","aria-live":"polite",text:hint});
+  var detail=h("div",{class:"sd",id:"session-road",hidden:true,tabindex:"-1"}),open=-1,btns=[];
+
+  S.forEach(function(s,i){
+    var M=s.missions||[],w=s.waitsOnYou,left=s.left||[];
+    var small=h("small",{},lastAt(s),w?h("b",{text:" · asks you"}):null);
+    var tr=h("span",{class:"tr","aria-hidden":"true"}),mini=h("span",{class:"mini","aria-hidden":"true"});
+    var from=M.length?M[0].startAt:((s.stops||[])[0]||{}).at||s.lastAt,a=X(from),b=X(s.lastAt);
+    var ln=h("span",{class:"ln",style:"left:"+a+"%;width:"+Math.max(.4,b-a)+"%"});tr.appendChild(ln);
+    var beads=[];
+    M.forEach(function(m){var cl=m.state==="done"?"done":m.state==="open"?"open":"aside";
+      var d=h("span",{class:"bd "+cl,style:"left:"+X(m.startAt)+"%"});tr.appendChild(d);beads.push({el:d,x:X(m.startAt),m:m});});
+    M.slice(-14).forEach(function(m){mini.appendChild(h("span",{class:"bd "+(m.state==="done"?"done":m.state==="open"?"open":"aside")}));});
+    tr.appendChild(h("span",{class:"end",style:"left:"+X((s.stoppedHere||{}).at||s.lastAt)+"%"}));
+    var label=s.title+". "+(M.length?M.length+(M.length===1?" request, ":" requests, "):"")+lastAt(s)+(left.length?", "+left.length+" steps not ticked off":"")+(w?", it asks you something":"")+".";
+    var btn=h("button",{type:"button",class:"sl"+(s.paused?" quiet":""),"aria-expanded":"false","aria-controls":"session-road","aria-label":label},
+      h("span",{class:"nm"},h("span",{class:"t",text:s.title}),small,mini),tr);
+    btn.style.setProperty("--d",Math.min(i,10)*70+"ms");
+    var li=h("li",{},btn);list.appendChild(li);btns.push({btn:btn,li:li});
+    btn.addEventListener("click",function(){toggle(i);});
+    btn.addEventListener("keydown",function(e){var to=e.key==="ArrowDown"?i+1:e.key==="ArrowUp"?i-1:null;if(to==null||to<0||to>=S.length)return;e.preventDefault();btns[to].btn.focus();});
+    if(canHover){
+      var hot=null;
+      btn.addEventListener("pointermove",function(e){if(e.pointerType!=="mouse")return;var r=tr.getBoundingClientRect();if(!r.width)return;
+        var x=(e.clientX-r.left)/r.width*100,best=null,bd=1e9;beads.forEach(function(p){var dd=Math.abs(p.x-x);if(dd<bd){bd=dd;best=p;}});
+        if(best&&bd*r.width/100>12)best=null;if(best===hot)return;if(hot)hot.el.classList.remove("hot");hot=best;
+        readout.textContent="";if(!best){readout.appendChild(h("b",{text:s.title}));readout.appendChild(document.createTextNode(" · "+lastAt(s)+(left.length?" · "+left.length+" steps not ticked off":"")));return;}
+        best.el.classList.add("hot");var m=best.m;
+        readout.appendChild(h("b",{text:m.label}));readout.appendChild(document.createTextNode(" · "+s.title+" · "+when(m.startAt)+" · "+STATE[m.state]+" · "+prog(m)));
+        if(m.title){readout.appendChild(h("br",{}));readout.appendChild(h("q",{text:m.title}));}});
+      btn.addEventListener("pointerleave",function(){if(hot)hot.el.classList.remove("hot");hot=null;readout.textContent=hint;});
+    }
+  });
+  sec.appendChild(lanes);sec.appendChild(readout);
+  var um=(info.unmatched||[]).length;
+  if(um)sec.appendChild(h("p",{class:"unmatched",text:(um===1?"One older chat file":word(um)+" older chat files")+" could not be matched to a session, so "+(um===1?"it is":"they are")+" left out."}));
+  sec.appendChild(detail);
+  app.appendChild(h("div",{class:"w"},sec));
+  var want=params.get("session");  /* ?session=<number from 1, or the session id>: open that road on load */
+  if(want){var at=S.findIndex(function(s,i){return s.id===want||String(i+1)===want;});if(at>=0)setTimeout(function(){toggle(at);},0);}
+
+  function toggle(i){
+    if(open>=0)btns[open].btn.setAttribute("aria-expanded","false");
+    if(open===i){open=-1;detail.hidden=true;return;}
+    open=i;btns[i].btn.setAttribute("aria-expanded","true");
+    if(narrow.matches)btns[i].li.appendChild(detail);else if(detail.parentNode!==sec)sec.appendChild(detail);
+    detail.hidden=false;fill(detail,road(S[i]));drawRoad(detail.querySelector(".sd-lane"));
+    var sc=detail.querySelector(".sd-sc");if(sc)sc.scrollLeft=sc.scrollWidth;
+    if(narrow.matches)detail.scrollIntoView({behavior:calm?"auto":"smooth",block:"nearest"});
+  }
+
+  function road(s){
+    var M=s.missions||[],sh=s.stoppedHere||{},w=s.waitsOnYou,left=s.left||[];
+    var meta=(M.length?M.length+(M.length===1?" request":" requests")+" · ":"")+(s.paused?"quiet since "+when(s.pausedSince)+" with steps not ticked off":"last seen "+stamp(s.lastAt));
+    var info=h("div",{class:"sd-info","aria-live":"polite"});
+    var sc=h("div",{class:"sc sd-sc",role:"group","aria-label":"The road of "+s.title+", oldest on the left. Use the left and right arrow keys to move along it."}),lane=h("div",{class:"sd-lane"});
+    var items=[];
+    function stepDots(m){var box=h("span",{class:"steps","aria-hidden":"true"});m.tasks.forEach(function(t){box.appendChild(h("i",{class:{completed:"c",in_progress:"i",pending:"p",dropped:"d"}[t.status]||"p"}));});return box;}
+    function showMission(m){
+      var nodes=[h("p",{class:"d-when",text:when(m.startAt)+" · "+STATE[m.state]+" · "+prog(m)}),h("p",{class:"d-title",text:m.label})];
+      if(m.title)nodes.push(h("p",{class:"said"},h("q",{text:m.title}),h("span",{class:"src",text:"Your words, "+when(m.startAt)})));
+      else if(m.openedBy==="another session")nodes.push(h("p",{class:"d-what",text:"Passed on by another session."}));
+      if(m.state==="set-aside")nodes.push(h("p",{class:"d-what",text:"Set aside when a newer request came in before these steps were ticked off."}));
+      if(m.recap)nodes.push(h("p",{class:"d-what",text:"Its last recap: "+m.recap}));
+      var kept=m.tasks.filter(function(t){return t.status!=="dropped";}),gone=m.tasks.length-kept.length;
+      if(kept.length)nodes.push(h("ul",{class:"t-list"},kept.map(function(t){return h("li",{class:t.status},h("span",{text:STEP[t.status]||t.status}),h("span",{style:"color:inherit;font-size:inherit",text:t.text}));})));
+      if(gone)nodes.push(h("p",{class:"d-what",text:(gone===1?"One step was":word(gone)+" steps were")+" replaced by a later plan before being ticked off."}));
+      return nodes;
+    }
+    M.forEach(function(m,j){
+      var cl=m.state==="done"?"done":m.state==="open"?"open":"aside";
+      var b=h("button",{type:"button",class:"ms","aria-pressed":"false",tabindex:j===M.length-1?"0":"-1"},
+        h("span",{class:"when",text:when(m.startAt)+" · "+STATE[m.state]}),h("span",{class:"lb",text:m.label}),
+        m.title?h("span",{class:"who",text:"« "+m.title+" »"}):m.openedBy==="another session"?h("span",{class:"who relay",text:"passed on by another session"}):null,
+        stepDots(m),h("span",{class:"prog",text:prog(m)}),h("span",{class:"bd "+cl,"aria-hidden":"true"}));
+      lane.appendChild(b);items.push(b);
+      b.addEventListener("click",function(){pick(j);});
+      if(canHover)b.addEventListener("pointerenter",function(e){if(e.pointerType==="mouse")fill(info,showMission(m));});
+      if(canHover)b.addEventListener("pointerleave",function(e){if(e.pointerType==="mouse"&&cur>=0)fill(info,showMission(M[cur]));});
+    });
+    if(!M.length)(s.stops||[]).forEach(function(x){
+      lane.appendChild(h("div",{class:"ms"},h("span",{class:"when",text:when(x.at)+(x.kind==="you"?" · you wrote":" · its recap")}),
+        x.kind==="you"?h("span",{class:"who",text:"« "+x.text+" »"}):h("span",{class:"lb",text:x.text}),h("span",{class:"bd done","aria-hidden":"true"})));
+    });
+    lane.appendChild(h("div",{class:"stop"},h("b",{text:"Stopped here"}),
+      sh.recap?h("p",{text:sh.recap}):null,sh.step?h("p",{text:"Next step on its list: "+sh.step}):null,
+      h("p",{class:"when",text:stamp(sh.at||s.lastAt)}),h("i",{"aria-hidden":"true"})));
+    sc.appendChild(lane);
+    var cur=-1;
+    function pick(j){if(cur>=0){items[cur].setAttribute("aria-pressed","false");items[cur].tabIndex=-1;}cur=j;items[j].setAttribute("aria-pressed","true");items[j].tabIndex=0;fill(info,showMission(M[j]));}
+    sc.addEventListener("keydown",function(e){if(!items.length)return;var to=e.key==="ArrowRight"?cur+1:e.key==="ArrowLeft"?cur-1:e.key==="Home"?0:e.key==="End"?items.length-1:null;
+      if(to==null)return;e.preventDefault();to=Math.max(0,Math.min(items.length-1,to));pick(to);items[to].focus();});
+    var todo=h("div",{},h("h4",{text:"Still to do"}));
+    if(left.length){todo.appendChild(h("ul",{},left.map(function(t){return h("li",{text:t});})));
+      todo.appendChild(h("p",{class:"note",text:"These steps are not ticked off on its list. Sessions often finish a step without ticking it, so check the recap before you chase one."}));}
+    else todo.appendChild(h("p",{class:"note",text:s.older?"This older chat kept no step lists.":"Nothing left on its list."}));
+    var wait=h("div",{},h("h4",{text:"Waiting for you"}));
+    if(w)wait.appendChild(h("ul",{},h("li",{},h("q",{text:w.ask}),h("p",{class:"note",text:(w.blocked?"It cannot go on without your answer. ":"")+"Asked "+stamp(w.at)+"."}))));
+    else wait.appendChild(h("p",{class:"note",text:"Nothing. You answered its last question, or it did not ask one."}));
+    if(M.length){cur=M.length-1;items[cur].setAttribute("aria-pressed","true");info.appendChild(h("div",{},showMission(M[cur])));}
+    return [h("div",{class:"sd-h"},h("h3",{text:s.title}),h("span",{text:meta})),sc,info,h("div",{class:"sd-cols"},todo,wait)];
+  }
+
+  function drawRoad(lane){
+    if(!lane)return;var W=lane.scrollWidth,L=Math.max(60,W-40),seg=L/Math.max(1,Math.round(L/240)),d="M0 25",x=0,s=1;
+    while(x<L-1){var nx=x+seg;d+=" C"+(x+80).toFixed(1)+" "+(25-s*9)+" "+(nx-80).toFixed(1)+" "+(25-s*9)+" "+nx.toFixed(1)+" 25";x=nx;s=-s;}
+    var svg=h("svg",{svg:1,class:"road",viewBox:"0 0 "+W+" 50",preserveAspectRatio:"none","aria-hidden":"true"},h("path",{svg:1,class:"bed",d:d}),h("path",{svg:1,class:"dash",d:d}));
+    lane.insertBefore(svg,lane.firstChild);
+  }
+}
+
 function stamp(s){var d=new Date(s);if(isNaN(d))return "at an unknown time";
   var hh=("0"+d.getHours()).slice(-2),mm=("0"+d.getMinutes()).slice(-2);return d.getDate()+" "+MONTHS[d.getMonth()].slice(0,3)+" at "+hh+":"+mm;}
 })();

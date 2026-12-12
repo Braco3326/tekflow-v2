@@ -6,6 +6,7 @@ page/index.html holds no data and fetches ./data.json (for an artifact or a loca
 page/track.html is the same page with the data written inside, so it opens straight from disk.
 Exit code 1 (and a list) when a TIMELINE.md line has no short label in narrative.json « timelineShort ».
 Private data (quotes file, usage history) never goes into data.json except quotes the Master copied into narrative.json.
+Per-session roads come from private/sessions.json (sessions_road.py); only what the page shows goes into data.json.
 """
 import datetime as dt
 import json
@@ -13,8 +14,11 @@ import re
 import sys
 from pathlib import Path
 
-GROUP_KEYS = ["quick", "choice", "only-you"]
-GROUP_LABELS = {"quick": "A quick yes", "choice": "A choice to make", "only-you": "Only you can do these"}
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sessions_road  # noqa: E402
+
+GROUP_KEYS = ["quick", "choice", "only-you", "sessions"]
+GROUP_LABELS = {"quick": "A quick yes", "choice": "A choice to make", "only-you": "Only you can do these", "sessions": "Sessions asking you"}
 KIND_WORDS = {"live": "went live", "ruling": "you decided", "rule": "house rule", "incident": "went wrong", "milestone": "a step forward", "mission": "finished"}
 KIND = {"🚀": "live", "🏁": "mission", "⚖️": "ruling", "⚖": "ruling", "📏": "rule", "⚠️": "incident", "⚠": "incident", "🧭": "milestone"}
 
@@ -82,8 +86,10 @@ def build(td):
     cfg = rd(td / "track.config.json", {})
     today = s["at"][:10]
 
+    # per-session roads: private/sessions.json is written by sessions_road.update() at refresh (track.py)
+    sessions, sessions_info, session_asks = sessions_road.page_data(rd(td / "private" / "sessions.json", {}), td / "private" / "sessions-list.json")
     by_id = {}
-    for q in (s.get("queue") or []) + (n.get("queue") or []):  # the Master's lines win over the automatic ones with the same id
+    for q in (s.get("queue") or []) + session_asks + (n.get("queue") or []):  # the Master's lines win over the automatic ones with the same id
         by_id[q.get("id") or q.get("title")] = dict(q)
     queue = sorted([q for q in by_id.values() if q.get("title") and re.match(r"^\d{4}-\d\d-\d\d$", str(q.get("askedOn", "")))], key=lambda q: q["askedOn"])
     for q in queue:
@@ -125,6 +131,7 @@ def build(td):
         {"figure": "Plan usage", "from": "the app's usage meter, read by the Master at [track] time (stored privately)"},
         {"figure": "Local work", "from": "git: commits on no remote branch"},
         {"figure": "Timeline", "from": "TIMELINE.md (append-only): git history, Tekflow control files, the changelog; your words copied from this project's chats"},
+        {"figure": "Sessions", "from": "this project's chat files on this computer (each session's plans and wrap-ups), matched to the session list the Master writes in private/sessions-list.json; no session is woken; private sessions are never read"},
     ]
     words = {**KIND_WORDS, **{k: v for k, v in (n.get("kindWords") or {}).items() if k in KIND_WORDS and str(v).strip()}}
     labels = {**GROUP_LABELS, **(n.get("groupLabels") or {})}
@@ -153,6 +160,8 @@ def build(td):
         "local": local,
         "stale": s.get("stale") or {},
         "sources": sources,
+        "sessions": sessions,
+        "sessionsInfo": sessions_info,
     }
     if s.get("waiting") != len(queue):  # remember the queue size for the next arrow
         s["waiting"] = len(queue)

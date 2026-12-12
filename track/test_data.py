@@ -48,7 +48,7 @@ class TrackData(unittest.TestCase):
                 self.assertTrue(is_text(it.get(k)), f"{it.get('title')} missing {k}")
             self.assertRegex(it["askedOn"], ISO)
             self.assertLessEqual(len(it["short"]), 60)
-            self.assertIn(it["group"], {"quick", "choice", "only-you"})
+            self.assertIn(it["group"], {"quick", "choice", "only-you", "sessions"})
         self.assertEqual([i["askedOn"] for i in q], sorted(i["askedOn"] for i in q), "oldest first")
 
     def test_timeline_labels(self):
@@ -66,6 +66,35 @@ class TrackData(unittest.TestCase):
             self.assertTrue(b["value"] is None or isinstance(b["value"], (int, float)))
         for s in self.d["sources"]:
             self.assertTrue(is_text(s["figure"]) and is_text(s["from"]))
+
+
+    def test_sessions(self):
+        ss = self.d.get("sessions")
+        self.assertIsInstance(ss, list)
+        lst = build_data.rd(Path(TD) / "private" / "sessions-list.json", {}) or {}
+        private = set(lst.get("private") or [])
+        for s in ss:
+            for k in ["id", "title", "missions", "stoppedHere", "left", "paused", "older"]:
+                self.assertIn(k, s, f"{s.get('title')} missing {k}")
+            self.assertNotIn(s["id"], private, "a private session is on the page")
+            self.assertNotIn("transcripts", s)
+            for m in s["missions"]:
+                self.assertIn(m["state"], {"done", "open", "set-aside"})
+                self.assertTrue(is_text(m["label"]))
+                for t in m["tasks"]:
+                    self.assertIn(t["status"], {"completed", "in_progress", "pending", "dropped"})
+
+        def walk(v):
+            if isinstance(v, str):
+                yield v
+            elif isinstance(v, dict):
+                for k, x in v.items():
+                    if k not in ("id", "sessionId"):  # app session ids are long but not secret
+                        yield from walk(x)
+            elif isinstance(v, list):
+                for x in v:
+                    yield from walk(x)
+        self.assertEqual([t[:40] for t in walk(ss) if build_data.sessions_road.SECRET_RE.search(t)], [])
 
 
 if __name__ == "__main__":

@@ -24,6 +24,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import sessions_road  # noqa: E402
 DATE_RE = re.compile(r"(\d{4}-\d\d-\d\d)")
 KIND_EMOJI = {"live": "🚀", "mission": "🏁", "ruling": "⚖️", "rule": "📏", "incident": "⚠️", "milestone": "🧭"}
 DEFAULT_CONFIG = {
@@ -43,7 +45,7 @@ SECRET_RE = re.compile(
 # command wrappers, skill loads, compaction summaries. The same list is used by the Master's sweep (sweep.mjs).
 AUTOMATED_RE = re.compile(
     r"^\s*(<(cross-session-message|task-notification|agent-message|scheduled-task|command-name|command-message|command-args|"
-    r"local-command|bash-|user-memory|system-reminder|tool_result|function_results)|Caveat:|\[Request interrupted|"
+    r"local-command|bash-|user-memory|system-reminder|tool_result|function_results|side-sessions-event)|Caveat:|\[Request interrupted|"
     r"This session is being continued|Base directory for this skill|\[Image)|This came from another Claude session",
     re.I,
 )
@@ -205,6 +207,8 @@ def extract_quotes(paths, skip_ids=()):
                 for t in _texts((o.get("message") or {}).get("content")):
                     t = re.sub(r"<system-reminder>[\s\S]*?</system-reminder>", "", t or "").strip()
                     if not t or len(t) > 2000 or AUTOMATED_RE.search(t) or SECRET_RE.search(t):
+                        continue
+                    if sessions_road.role(o, t) != "owner":  # passed on by another session or the app
                         continue
                     out.append({"date": str(o.get("timestamp", ""))[:10], "at": str(o.get("timestamp", ""))[:19], "text": t, "session": f.stem})
     return sorted([q for q in out if DATE_RE.match(q["date"])], key=lambda q: q["at"])
@@ -551,11 +555,18 @@ def refresh(root, usage=None, quiet=False):
     narrative = read_json(td / "narrative.json", {})
     added = append_events(td, git_backfill(root) + control_events(control) + changelog_events(root), narrative)
     write_json(td / "narrative.json", narrative)
-    sys.path.insert(0, str(HERE))
+    # per-session roads, from local transcripts only, when the Master has written the session list
+    roads = None
+    slist = td / "private" / "sessions-list.json"
+    if slist.exists():
+        roads = sessions_road.update(slist, td / "private", transcript_dirs=transcript_dirs(root), extra_private=private_ids(control) - {None},
+                                     labels=narrative.get("sessionLabels") or {})
     import build_data
     data, missing = build_data.build(td)
     out = {"trackDir": str(td), "snapshot": stamp, "previous": (prev or {}).get("at"), "newTimelineLines": len(added), "waiting": len(data["queue"]),
-           "events": len(data["timeline"]["events"]), "missingLabels": missing, "page": str(td / "page" / "track.html")}
+           "events": len(data["timeline"]["events"]), "missingLabels": missing, "page": str(td / "page" / "track.html"),
+           "sessions": len(data.get("sessions") or []), "unmatchedTranscripts": len((roads or {}).get("unmatched") or []),
+           "sessionsNote": None if roads is not None else "no private/sessions-list.json yet: write it from the app's session list to see each session's road"}
     if not quiet:
         print(json.dumps(out, ensure_ascii=False, indent=1))
     return out

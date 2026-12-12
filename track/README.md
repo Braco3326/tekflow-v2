@@ -45,6 +45,16 @@ Claude Code keeps each project's chats in `<config>/projects/<encoded path>/*.js
    - **Without:** give the owner the path of `page/track.html`; it opens from disk with no server.
 6. Answer in five lines: what waits (count, oldest), what changed, what is nearly done, the link.
 
+## Where each session stopped (optional)
+The page can show one lane per work session (newest first, each request a dot: full when finished, half while open, empty when a newer request pushed it aside). Clicking a lane opens that session's road: its requests as stops, their steps, where it stopped, the steps not ticked off and the question it is waiting on. Nothing wakes a session: it reads this project's chat files on this computer.
+1. At each [track], write the session list from the app (for example `list_sessions`) to `private/sessions-list.json`:
+   `{"readAt": "<ISO time>", "private": [ids never read], "privateFolders": [folder names never read], "sessions": [{"id", "title", "cwd", "lastActivityAt" (ISO time, or "live" for your own session), "cli" (the transcript id, when you know it)}]}`.
+   Tekflow's `sessions.json` → `privateSessions` (and their `transcript` ids) are added to `private` for you.
+2. `refresh` then runs `sessions_road.py`: private transcripts are skipped by id before they are opened, and by working folder after reading only the first lines; only new bytes of each file are read (`private/sessions-index.json`); the result goes to `private/sessions.json`, and only what the page shows goes to `data.json`.
+3. Each transcript is matched to a session by the given `cli` id, else by its title lines and the time of its last line, else by time alone. Same-title chats that end just before the matched one are its earlier parts. Anything else is listed as unmatched and left out, never guessed.
+4. A request starts at a plan with scope `first_task` / `new_task`, or at the first plan after the owner's own new message (an answer to the session's own question continues the same request; messages passed on by other sessions too). The page shows the owner's message as the request's title (140 characters at most) with a short label from its last recap or first step; set your own label in `narrative.json` → `sessionLabels` (`{"<request id>": "label"}`, ids are in `private/sessions.json`). A question the session asked and nobody answered joins the waiting list as « Sessions asking you ».
+5. Tests: `python3 "<skill>/track/test_sessions_road.py"` (parser, with fake chat files). `?session=<n>` opens the n-th lane on load (with `?still`, for screenshots).
+
 ## Rules
 - Unknown stays unknown: a source that cannot be read shows nothing, never a guess.
 - The page holds no data; `data.json` holds no private quotes except those you copied on purpose into `narrative.json` (the script never copies one there).

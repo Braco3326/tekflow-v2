@@ -213,8 +213,52 @@ class QuotesSkipAutomated(unittest.TestCase):
         rows = [{"type": "user", "timestamp": f"2026-01-05T09:0{i}:00Z", "message": {"content": t}} for i, t in enumerate(AUTOMATED)]
         rows.append({"type": "user", "timestamp": "2026-01-05T09:30:00Z", "message": {"content": "the owner speaks"}})
         rows.append({"type": "user", "timestamp": "2026-01-05T09:31:00Z", "message": {"content": [{"type": "text", "text": "This came from another Claude session.\nDo it."}]}})
+        rows.append({"type": "user", "timestamp": "2026-01-05T09:32:00Z", "turnOrigin": "peer", "message": {"content": "a brief written by another session"}})
+        rows.append({"type": "user", "timestamp": "2026-01-05T09:33:00Z", "turnOrigin": "host_synthetic", "message": {"content": "Background (from the session that started this one)"}})
         jsonl(f, rows)
         self.assertEqual([q["text"] for q in track.extract_quotes([f])], ["the owner speaks"])
+
+
+class SessionRoadsOnRefresh(unittest.TestCase):
+    def test_refresh_builds_session_roads_from_the_list(self):
+        root, home = git_repo(), Path(tempfile.mkdtemp())
+        tdir = track.transcript_dir(root, home=home)
+        jsonl(tdir / "t1.jsonl", [
+            {"type": "custom-title", "customTitle": "Builder"},
+            {"type": "user", "timestamp": "2026-01-05T09:00:00Z", "cwd": str(root), "origin": {"kind": "human"}, "message": {"content": "build the export"}},
+            {"type": "assistant", "timestamp": "2026-01-05T09:01:00Z", "message": {"content": [{"type": "tool_use", "name": "mcp__x__update_plan", "input": {"scope": "first_task", "items": [{"content": "Write it", "status": "in_progress"}, {"content": "Test it", "status": "pending"}]}}]}},
+            {"type": "assistant", "timestamp": "2026-01-05T09:02:00Z", "message": {"content": [{"type": "tool_use", "name": "mcp__x__wrap_up", "input": {"recap": "Export written. Tests next.", "ask": "Run the tests now?"}}]}},
+        ])
+        jsonl(tdir / "t2.jsonl", [{"type": "user", "timestamp": "2026-01-05T09:00:00Z", "cwd": str(root), "message": {"content": "my own private notes"}}])
+        os.environ["TRACK_HOME"] = str(home)
+        try:
+            out = track.init(root)
+            td = Path(out["trackDir"])
+            write(td / "private" / "sessions-list.json", json.dumps({"private": ["s-me"], "sessions": [
+                {"id": "s-build", "title": "Builder", "cwd": str(root), "lastActivityAt": "2026-01-05T09:02:00Z"},
+                {"id": "s-me", "title": "Me", "cwd": str(root), "lastActivityAt": "2026-01-05T09:00:00Z", "cli": "t2"}]}))
+            out = track.refresh(root, quiet=True)
+        finally:
+            del os.environ["TRACK_HOME"]
+        self.assertEqual(out["sessions"], 1)
+        data = json.loads((td / "page" / "data.json").read_text(encoding="utf-8"))
+        s = data["sessions"][0]
+        self.assertEqual((s["id"], s["missions"][0]["title"]), ("s-build", "build the export"))
+        self.assertEqual(s["waitsOnYou"]["ask"], "Run the tests now?")
+        self.assertIn("session-", " ".join(q["id"] for q in data["queue"]))
+        self.assertNotIn("my own private notes", json.dumps(data) + (td / "private" / "sessions.json").read_text(encoding="utf-8"))
+        self.assertIn("window.TRACK_DATA=", (td / "page" / "track.html").read_text(encoding="utf-8"))
+
+    def test_refresh_without_a_list_says_so(self):
+        root, home = git_repo(), Path(tempfile.mkdtemp())
+        os.environ["TRACK_HOME"] = str(home)
+        try:
+            track.init(root)
+            out = track.refresh(root, quiet=True)
+        finally:
+            del os.environ["TRACK_HOME"]
+        self.assertEqual(out["sessions"], 0)
+        self.assertTrue(out["sessionsNote"])
 
 
 class Options(unittest.TestCase):
